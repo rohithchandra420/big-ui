@@ -1,6 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
+import { Cached, OfflineCacheService } from '../core/offline/offline-cache.service';
+import { OfflineQueueService } from '../core/offline/offline-queue.service';
+import { QueuedOp } from '../core/offline/offline-store.service';
+import { DeskList, PendingDeskAction } from './desk-offline';
 import { environment } from '../../environments/environment';
 import { DeskDecision, DeskExpected, DeskGuestHit, MealKey, DeskPerson, DeskState, Guest, GuestOutcome, GuestPass, FiguresInput, MealDay, MealRef, MessDay, MessReport, MessSetup, MessSetupInput, PassCard, PassInput, ScanOutcome, ServedRow, StayItem, StayOverview, StayPerson, StayNightTable, StayTypeItem, UnitInput, Gender } from './hospitality.model';
 
@@ -9,7 +13,7 @@ import { DeskDecision, DeskExpected, DeskGuestHit, MealKey, DeskPerson, DeskStat
 export class HospitalityService {
   private url = environment.URL + '/hospitality';
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private cache: OfflineCacheService, private queue: OfflineQueueService) {}
 
   getSetup(eventId: string): Promise<MessSetup> {
     return firstValueFrom(this.http.get<MessSetup>(this.url + '/setup', { params: { event: eventId } }));
@@ -167,4 +171,31 @@ export class HospitalityService {
   sendAlert(eventId: string, message: string): Promise<{ recipients: number; delivered: number }> {
     return firstValueFrom(this.http.post<{ recipients: number; delivered: number }>(this.url + '/alert', { event: eventId, message }));
   }
+
+  // ── PWA Phase 3 (P3-4): the Serving desk offline ──
+
+  /** The desk list saved on this phone (Hospitality desk team); removed 3 days after the event. */
+  deskList(eventId: string): Observable<Cached<DeskList>> {
+    return this.cache.cachedGet(`hospitality:desk-list:${eventId}`,
+      this.http.get<DeskList>(this.url + '/desk/offline-list', { params: { event: eventId } }));
+  }
+
+  /** Save a desk action to send when online (with its time; never twice; `offline: true` tells the server it already happened). */
+  queueDesk(route: PendingDeskAction['route'], body: Record<string, unknown>, label: string): Promise<QueuedOp> {
+    return this.queue.enqueue({ kind: DESK_KIND, label, method: 'POST', url: `${this.url}/desk/${route}`, body: { ...body, offline: true } });
+  }
+
+  /** This event's desk actions still waiting to be sent, oldest first. */
+  pendingDesk(eventId: string): PendingDeskAction[] {
+    return this.queue.pending$.value
+      .filter(o => o.kind === DESK_KIND && (o.body as any)?.event === eventId)
+      .map(o => {
+        const b = o.body as any;
+        const route = o.url.split('/desk/')[1] as PendingDeskAction['route'];
+        return { route, user: b.user, pass: b.pass, decision: b.decision, reason: b.reason, veg: b.veg, nonVeg: b.nonVeg, block: b.block, at: new Date(o.createdAt) };
+      });
+  }
 }
+
+/** OfflineQueueService kind for Serving desk actions. */
+export const DESK_KIND = 'hospitality-desk';

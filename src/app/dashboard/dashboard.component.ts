@@ -1,11 +1,14 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subscription, distinctUntilChanged } from 'rxjs';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 
 import { AuthService } from '../core/auth.service';
 import { EventService } from '../core/event.service';
 import { EventItem } from '../models/event.model';
 import { DashboardMine, DashboardOverview, DashboardService, SessionRow } from './dashboard.service';
+import { ConnectionService } from '../core/offline/connection.service';
+import { Cached, isNoAnswer, isOfflineNoCopy } from '../core/offline/offline-cache.service';
+import { AsOfMode, asOfMode } from '../shared/offline-asof/offline-asof.component';
 
 Chart.register(...registerables);
 
@@ -49,6 +52,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   loading = false;
   error = '';
 
+  // PWA Phase 3 (P3-2): what is on screen — live, or a saved copy (and why).
+  asof: AsOfMode | null = null;
+  /** Placeholder counts for the first-load layout (stable lists for *ngFor). */
+  readonly skTiles = [1, 2, 3, 4];
+  readonly skCards = [1, 2];
+  /** When the numbers on screen were read from the server. */
+  asOfTime: Date | null = null;
+  /** Offline and this phone never saved this view. */
+  offlineNoCopy = false;
+
   // Derived once per load (stable lists for *ngFor)
   days: { label: string; sub: string; now: boolean }[] = [];
   heatRows: { slot: string; cells: { v: number; shade: string; dark: boolean }[] }[] = [];
@@ -56,7 +69,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   lanes: Lane[] = [];
   axis: string[] = [];
   nowPct: number | null = null;
-  updatedText = '';
+  /** Header line: "Updated just now", or how old the numbers on screen are. */
+  get updatedText(): string {
+    const t = this.asOfTime ? this.asOfTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    switch (this.asof) {
+      case 'offline': return `As of ${t} · offline`;
+      case 'updating': return `As of ${t} · updating…`;
+      case 'failed': return `As of ${t} · couldn't update`;
+      default: return 'Updated just now';
+    }
+  }
 
   /** Medical Desk link on the Medical card: only for people who can open it (never ADMIN). */
   canOpenMedical = false;
@@ -69,7 +91,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     private auth: AuthService,
     private events: EventService,
     private api: DashboardService,
-    private host: ElementRef<HTMLElement>
+    private host: ElementRef<HTMLElement>,
+    private connection: ConnectionService
   ) {}
 
   ngOnInit(): void {
@@ -86,7 +109,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.event = ev;
       if (changed) { this.clear(); this.load(); }
     }));
-    this.timer = setInterval(() => { if (!document.hidden) this.load(true); }, REFRESH_MS);
+    // No refresh while offline; back online → refresh at once.
+    this.timer = setInterval(() => { if (!document.hidden && this.connection.state !== 'offline') this.load(true); }, REFRESH_MS);
+    this.subs.add(this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      const shown = this.data || this.mine;
+      if (state === 'offline') {
+        if (shown) this.asof = 'offline';
+      } else if (this.asof === 'offline' || this.offlineNoCopy) {
+        this.asof = shown ? 'updating' : null;
+        this.load(true);
+      }
+    }));
   }
 
   ngOnDestroy(): void {
@@ -96,7 +129,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   @HostListener('document:visibilitychange')
-  onVisible(): void { if (!document.hidden) this.load(true); }
+  onVisible(): void { if (!document.hidden && this.connection.state !== 'offline') this.load(true); }
 
   load(quiet = false): void {
     if (!this.isAuthenticated || !this.event) return;
@@ -104,15 +137,34 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const eventId = this.event._id;
     if (!quiet) this.loading = true;
     const done = () => { if (mySeq === this.seq) this.loading = false; };
+    // A saved copy may come first, then the live one (OfflineCacheService).
+    const shown = (c: Cached<unknown>) => {
+      this.error = '';
+      this.offlineNoCopy = false;
+      this.asof = asOfMode(c, this.connection.state === 'offline');
+      this.asOfTime = c.asOf;
+      if (!c.updating) done();
+    };
+    const failed = (err: unknown, message: string) => {
+      if (mySeq !== this.seq) return;
+      done();
+      if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
+      // Something is already on screen: keep it, and say it couldn't update.
+      if ((this.data || this.mine) && isNoAnswer(err)) {
+        this.asof = this.connection.state === 'offline' ? 'offline' : 'failed';
+        return;
+      }
+      this.error = message;
+    };
     if (this.isTop) {
       this.api.overview(eventId).subscribe({
-        next: d => { if (mySeq !== this.seq) return; this.error = ''; this.data = d; this.derive(d); done(); setTimeout(() => this.drawCharts()); },
-        error: () => { if (mySeq !== this.seq) return; this.error = 'Could not load the dashboard. It will try again in a minute.'; done(); }
+        next: c => { if (mySeq !== this.seq) return; this.data = c.data; this.derive(c.data); shown(c); setTimeout(() => this.drawCharts()); },
+        error: err => failed(err, 'Could not load the dashboard. It will try again in a minute.')
       });
     } else {
       this.api.mine(eventId).subscribe({
-        next: m => { if (mySeq !== this.seq) return; this.error = ''; this.mine = m; this.updatedText = 'Updated just now'; done(); },
-        error: () => { if (mySeq !== this.seq) return; this.error = 'Could not load your day. It will try again in a minute.'; done(); }
+        next: c => { if (mySeq !== this.seq) return; this.mine = c.data; shown(c); },
+        error: err => failed(err, 'Could not load your day. It will try again in a minute.')
       });
     }
   }
@@ -120,6 +172,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private clear(): void {
     this.seq++;
     this.data = null; this.mine = null; this.error = '';
+    this.asof = null; this.asOfTime = null; this.offlineNoCopy = false;
     this.charts.forEach(c => c.destroy());
     this.charts.clear();
   }
@@ -142,7 +195,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ── Derived lists ──────────────────────────────────────────
 
   private derive(d: DashboardOverview): void {
-    this.updatedText = 'Updated just now';
     this.days = this.dayBand(d);
     this.heatDays = d.people.heat.map(r => this.weekday(r.date));
     this.heatRows = this.slotKeys.map(slot => ({

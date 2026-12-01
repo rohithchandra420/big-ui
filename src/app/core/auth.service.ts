@@ -1,6 +1,6 @@
 //Service Used to call API to check the login Service at the backend
 
-import { Injectable } from "@angular/core";
+import { Injectable, Injector } from "@angular/core";
 import { DepartmentAccess, User } from "./user.model";
 import { HttpClient, HttpErrorResponse } from "@angular/common/http";
 import { BehaviorSubject, Subject, catchError, pipe, tap, throwError } from "rxjs";
@@ -9,6 +9,8 @@ import { environment } from "src/environments/environment.development";
 import { NotificationService } from "./notification.service";
 import { PushService } from "./push.service";
 import { DEFAULT_ACCESS_KEY, accessKey, isAccessKey } from "./access-keys";
+import { OfflineStoreService } from "./offline/offline-store.service";
+import { ConfirmationService } from "../shared/confirm-dialog/confirmation.service";
 
 @Injectable()
 export class AuthService {
@@ -22,7 +24,8 @@ export class AuthService {
     loginErrorMessageEmitter = new Subject<string>();
 
     constructor(private router: Router, private http: HttpClient, private notificationService: NotificationService,
-                private pushService: PushService) {//private user1: User) {
+                private pushService: PushService, private offlineStore: OfflineStoreService,
+                private injector: Injector) {//private user1: User) {
     }
 
     private readonly permTiers = ['read', 'write', 'manage'];
@@ -343,6 +346,28 @@ export class AuthService {
     }
 
     logOut() {
+        // PWA Phase 3: changes saved offline and not sent yet are removed on
+        // logout — ask first. (Nothing waiting → logs out straight away.)
+        const waiting = this.user.value ? this.offlineStore.pendingNow : 0;
+        if (waiting > 0) {
+            const one = waiting === 1;
+            this.injector.get(ConfirmationService).confirm({
+                title: 'Log out?',
+                message: `${waiting} change${one ? '' : 's'} saved on this device ${one ? 'has' : 'have'} not been sent yet. `
+                    + `Logging out removes ${one ? 'it' : 'them'} for good.`,
+                note: 'Stay logged in and connect to the internet to send them.',
+                confirmText: 'Log out and remove',
+                cancelText: 'Stay logged in',
+                danger: true
+            }).subscribe(ok => { if (ok) this.finishLogOut(); });
+            return;
+        }
+        this.finishLogOut();
+    }
+
+    private finishLogOut() {
+        // PWA Phase 3: nothing offline stays on the device after a deliberate logout.
+        this.offlineStore.clearAll();
         // PWA Phase 2: if this device gets notifications, switch them off first
         // (needs the still-valid session), then end the session on the server.
         const endSession = () => this.http.post(this.url + '/user/logout', {}).subscribe();
@@ -365,6 +390,9 @@ export class AuthService {
     // the session; hitting that endpoint would just 401 again and risk a loop.
     handleSessionExpired() {
         if (!this.user.value) return; // already logged out — nothing to do, avoids re-triggering
+        // PWA Phase 3: saved copies go; changes waiting to be sent stay and
+        // are sent once the same user logs in again.
+        this.offlineStore.clearCache();
         this.loggedIn = false;
         localStorage.removeItem('IsLoggedIn');
         localStorage.removeItem('userData');

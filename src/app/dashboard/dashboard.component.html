@@ -3,7 +3,7 @@
     <div class="page-ph-title">{{ event ? event.name + ' · ' : '' }}{{ isTop ? 'Festival overview' : 'Dashboard' }}</div>
     <div class="page-ph-sub" *ngIf="isAuthenticated">
       <ng-container *ngIf="data?.day?.index">Day {{ data!.day.index }} of {{ data!.day.total }} · </ng-container>
-      <span class="d-upd" *ngIf="data || mine"><i></i>{{ updatedText }} · refreshes every minute</span>
+      <span class="d-upd" *ngIf="data || mine" [class.stale]="asof === 'updating' || asof === 'failed'" [class.off]="asof === 'offline'"><i></i>{{ updatedText }}<ng-container *ngIf="!asof"> · refreshes every minute</ng-container></span>
     </div>
   </div>
   <div class="d-band" *ngIf="days.length && isTop" aria-label="Festival days">
@@ -22,7 +22,14 @@
   <ng-container *ngIf="isAuthenticated">
     <div class="d-empty" *ngIf="!event">Pick an event in the sidebar to see its dashboard.</div>
     <div class="warn-banner" *ngIf="error">{{ error }}</div>
-    <div class="d-empty" *ngIf="event && loading && !data && !mine">Loading…</div>
+    <!-- PWA Phase 3 (P3-2): saved copy shown — offline, updating, or couldn't update -->
+    <app-offline-asof *ngIf="data || mine" [mode]="asof" [asOf]="asOfTime"></app-offline-asof>
+    <app-offline-none *ngIf="event && offlineNoCopy && !data && !mine"></app-offline-none>
+    <!-- First load, nothing saved yet: placeholders in the page's shape (no "Loading…" text) -->
+    <div class="d-sk" *ngIf="event && loading && !data && !mine && !offlineNoCopy" aria-busy="true" aria-label="Loading">
+      <div class="d-sk-tiles"><div class="d-sk-tile" *ngFor="let i of skTiles"><span class="sk d-sk-l"></span><span class="sk d-sk-n"></span></div></div>
+      <div class="d-sk-cards"><div class="d-sk-card" *ngFor="let i of skCards"><span class="sk d-sk-l"></span><span class="sk d-sk-big"></span></div></div>
+    </div>
 
     <!-- ═════════ Director / Admin / Developer ═════════ -->
     <ng-container *ngIf="isTop && data as d">

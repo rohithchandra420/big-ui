@@ -18,6 +18,8 @@
         <span></span>
       </button>
       <span class="mobile-app-title">Bloom in Green</span>
+      <!-- PWA Phase 3: connection pill (desktop: sidebar footer) -->
+      <app-net-status></app-net-status>
     </div>
 
     <!-- Page content — padded only for authenticated pages -->
@@ -36,11 +38,14 @@
 
 </mat-sidenav-container>
 
-<!-- Email epic — background send progress, visible on every page -->
-<app-email-progress *ngIf="isAuthenticated"></app-email-progress>
+<!-- One bottom corner for every note (PWA Phase 3, user 2026-12-01): bottom-right
+     on desktop where the alerts show, bottom of the screen on phones. -->
+<div class="corner-stack">
+  <!-- PWA — connection, new version, install prompts (signed in or not) -->
+  <app-pwa-status></app-pwa-status>
+  <!-- Email epic — background send progress, visible on every page -->
+  <app-email-progress *ngIf="isAuthenticated"></app-email-progress>
+</div>
 
 <!-- Volunteers V3 — "where are you?" request waiting for this person's answer -->
 <app-location-prompt *ngIf="isAuthenticated"></app-location-prompt>
-
-<!-- PWA — offline, new version, install prompts (signed in or not) -->
-<app-pwa-status [belowTopbar]="isAuthenticated && isMobile"></app-pwa-status>

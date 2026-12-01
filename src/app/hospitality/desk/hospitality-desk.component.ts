@@ -1,6 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Subscription, filter } from 'rxjs';
+import { Subscription, debounceTime, distinctUntilChanged, filter, firstValueFrom } from 'rxjs';
+import { ConnectionService } from '../../core/offline/connection.service';
+import { OfflineQueueService } from '../../core/offline/offline-queue.service';
+import { DESK_KIND } from '../hospitality.service';
+import { DeskList, decideStaff, deskStateOf, expectedOf, guestOutcomeOf, openMealOf, resolveDeskQr } from '../desk-offline';
 import { EventService } from '../../core/event.service';
 import { NotificationService } from '../../core/notification.service';
 import { GateFeedbackService } from '../../core/gate-feedback.service';
@@ -64,14 +68,32 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
   private sub = new Subscription();
   private timer: any;
 
+  // ── PWA Phase 3 (P3-4): the desk offline ──
+  /** The desk list saved on this phone (Hospitality desk team). */
+  deskList: DeskList | null = null;
+  /** The desk on screen is built from the saved list (offline), as of this time. */
+  deskAsOf: Date | null = null;
+  /** The card's action was saved on this phone (sent when back online). */
+  saved = false;
+
   constructor(
     private events: EventService,
     private hospitality: HospitalityService,
     private notify: NotificationService,
     private gate: GateFeedbackService,
     private dialog: MatDialog,
-    private staffBands: StaffBandService
+    private staffBands: StaffBandService,
+    private connection: ConnectionService,
+    private queue: OfflineQueueService
   ) {}
+
+  get offline(): boolean { return this.connection.state === 'offline'; }
+
+  /** Meal Passes valid for the open meal on the saved desk list. */
+  get guestCount(): number {
+    const m = this.deskList && openMealOf(this.deskList);
+    return m ? m.guests.length : 0;
+  }
 
   ngOnInit() {
     this.sub.add(this.events.activeEvent.subscribe(ev => {
@@ -80,6 +102,12 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
       if (changed) { this.outcome = null; this.load(); }
     }));
     this.timer = setInterval(() => { if (!this.busy) this.load(); }, REFRESH_MS);
+    // Offline: the desk follows this phone's saved actions; once sent, the server's desk.
+    this.sub.add(this.queue.pending$.subscribe(() => { if (this.deskAsOf) this.useDeskList(); }));
+    this.sub.add(this.queue.results$.pipe(filter(r => r.op.kind === DESK_KIND), debounceTime(500)).subscribe(() => this.load()));
+    this.sub.add(this.connection.state$.pipe(distinctUntilChanged()).subscribe(s => {
+      if (s === 'offline') { if (this.desk) this.useDeskList(); } else if (this.deskAsOf) this.load();
+    }));
   }
 
   ngOnDestroy() {
@@ -89,16 +117,49 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
 
   async load() {
     if (!this.event) { this.desk = null; return; }
+    if (this.offline) { await this.useDeskList(); return; }
     this.loading = !this.desk;
     this.loadError = '';
     try {
       const [desk] = await Promise.all([this.hospitality.getDesk(this.event._id), this.loadExpected()]);
       this.desk = desk;
+      this.deskAsOf = null;
+      this.loadDeskList();
     } catch (err: any) {
+      // No answer: the desk from the list saved on this phone (P3-4).
+      if (!err?.status && await this.useDeskList()) return;
       this.loadError = err?.error?.message || 'Could not load the serving desk.';
     } finally {
       this.loading = false;
     }
+  }
+
+  /** P3-4: the desk list for offline serving (saved; refreshed with each online load). */
+  private async loadDeskList(): Promise<void> {
+    if (!this.event) return;
+    try {
+      this.deskList = (await firstValueFrom(this.hospitality.deskList(this.event._id))).data;
+    } catch { /* keep what we have */ }
+  }
+
+  /** P3-4: build the desk + Expected list from the saved desk list. False = nothing saved. */
+  private async useDeskList(): Promise<boolean> {
+    if (!this.event) return false;
+    if (!this.deskList) await this.loadDeskList();
+    const list = this.deskList;
+    if (!list) {
+      this.desk = null;
+      this.loadError = 'Serving desk not available offline yet. Open it once while online and it will be saved on this phone.';
+      return false;
+    }
+    const now = new Date();
+    const pending = this.hospitality.pendingDesk(this.event._id);
+    this.loadError = '';
+    this.desk = deskStateOf(list, now, pending);
+    const meal = openMealOf(list, now) || list.meals.find(m => new Date(m.end) > now) || null;
+    this.expected = meal ? expectedOf(list, meal, now, pending) : { meal: null, next: this.desk.next };
+    this.deskAsOf = new Date(list.asOf);
+    return true;
   }
 
   time(iso: string): string { return localTime(new Date(iso)); }
@@ -211,6 +272,8 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
   /** Scan or pick → the server says served / flag / duplicate. */
   async check(who: { qr?: string; user?: string; pass?: string; preview?: boolean }) {
     if (!this.event || this.busy) return;
+    if (this.offline) return this.offlineCheck(who);
+    this.saved = false;
     this.gate.unlock();
     this.busy = true;
     this.bandReasonOpen = false;
@@ -228,6 +291,8 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
       await this.load();
     } catch (err: any) {
       this.outcome = null;
+      // No answer: decide on this phone and save it (P3-4).
+      if (!err?.status && this.deskList) { this.busy = false; return this.offlineCheck(who); }
       // Staff list (R2): someone not on the event's staff is refused — a clear card, not an error.
       if (err?.error?.state === 'not_staff') {
         this.notStaff = err.error.message;
@@ -245,6 +310,14 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
     const o = this.staffOutcome;
     if (!o || !this.event || this.busy) return;
     if (decision === 'serve' && !this.chosenReason) return;
+    if (this.offline) {
+      const reason = decision === 'serve' || decision === 'refuse' ? this.chosenReason : '';
+      if (await this.saveDesk('decide', { user: o.person._id, decision, ...(reason ? { reason } : {}) }, `Desk: ${o.person.name} — ${DECISION_LABELS[decision === 'serve' ? 'served_flagged' : decision === 'refuse' ? 'refused' : decision === 'block' ? 'blocked' : 'extra']}`)) {
+        this.done = DECISION_LABELS[decision === 'serve' ? 'served_flagged' : decision === 'refuse' ? 'refused' : decision === 'block' ? 'blocked' : 'extra'];
+        if (decision === 'serve' || decision === 'extra') this.gate.found();
+      }
+      return;
+    }
     this.busy = true;
     try {
       const r = await this.hospitality.decide(this.event._id, o.person._id, decision, decision === 'serve' || decision === 'refuse' ? this.chosenReason : undefined);
@@ -261,6 +334,7 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
   notStaff = '';
 
   clear() {
+    this.saved = false;
     this.outcome = null;
     this.notStaff = '';
     this.done = '';
@@ -317,6 +391,15 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
   async serveGuest(extra = false) {
     const g = this.guest;
     if (!g || !this.event || this.busy || this.gVeg + this.gNonVeg < 1) return;
+    if (this.offline) {
+      const plates = this.gVeg + this.gNonVeg;
+      if (await this.saveDesk('serve-pass', { pass: g.pass._id, veg: this.gVeg, nonVeg: this.gNonVeg, ...(extra ? { extra: true } : {}) }, `Desk: ${g.guest.name} — ${plates} plate${plates === 1 ? '' : 's'}`)) {
+        this.refreshGuest(g.pass._id);
+        this.done = extra ? 'Extra plates' : `${plates} plate${plates === 1 ? '' : 's'} served`;
+        this.gate.found();
+      }
+      return;
+    }
     this.busy = true;
     try {
       const r = await this.hospitality.servePass(this.event._id, g.pass._id, { veg: this.gVeg, nonVeg: this.gNonVeg, extra });
@@ -333,6 +416,10 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
   async blockGuest() {
     const g = this.guest;
     if (!g || !this.event || this.busy) return;
+    if (this.offline) {
+      if (await this.saveDesk('serve-pass', { pass: g.pass._id, block: true }, `Desk: ${g.guest.name} — blocked`)) { this.refreshGuest(g.pass._id); this.done = 'Blocked'; }
+      return;
+    }
     this.busy = true;
     try {
       this.outcome = await this.hospitality.servePass(this.event._id, g.pass._id, { block: true });
@@ -343,6 +430,77 @@ export class HospitalityDeskComponent implements OnInit, OnDestroy {
     } finally {
       this.busy = false;
     }
+  }
+
+  // ── PWA Phase 3 (P3-4): offline ────────────────────────────
+
+  /** Same checks as the server, on this phone's desk list; a plate handed out is saved to send later. */
+  private async offlineCheck(who: { qr?: string; user?: string; pass?: string; preview?: boolean }) {
+    this.gate.unlock();
+    this.done = ''; this.reason = ''; this.otherReason = ''; this.notStaff = ''; this.saved = false;
+    this.bandReasonOpen = false; this.bandReason = '';
+    const list = this.deskList;
+    const meal = list && openMealOf(list);
+    if (!list || !this.event) { this.gate.error(); this.notify.openErrorSnackBar('Serving desk not available offline yet. Open it once while online.'); return; }
+    if (!meal) { this.gate.notFound(); this.notify.openErrorSnackBar('The Mess Hall is closed — serving only works while a meal is open'); return; }
+    const pending = this.hospitality.pendingDesk(this.event._id);
+    let staff = null;
+    if (who.pass) {
+      const g = meal.guests.find(x => x.passId === who.pass);
+      if (!g) { this.gate.notFound(); this.notify.openErrorSnackBar('This Meal Pass is not valid for this meal'); return; }
+      this.outcome = guestOutcomeOf(meal, g, pending);
+      this.prepareGuest(this.outcome);
+      if (this.guestHasPlates) this.gate.found(); else this.gate.notFound();
+      return;
+    }
+    if (who.qr) {
+      const r = resolveDeskQr(who.qr, list, meal);
+      if (r.error) { this.outcome = null; this.gate.notFound(); this.notify.openErrorSnackBar(r.error); return; }
+      if (r.guest) {
+        this.outcome = guestOutcomeOf(meal, r.guest, pending);
+        this.prepareGuest(this.outcome);
+        if (this.guestHasPlates) this.gate.found(); else this.gate.notFound();
+        return;
+      }
+      staff = r.staff!;
+    } else {
+      staff = list.staff.find(s => s._id === who.user) || null;
+      if (!staff) { this.outcome = null; this.notStaff = 'Not on the staff list on this phone'; this.gate.notFound(); return; }
+    }
+    const out = decideStaff(list, meal, staff, pending, !!who.preview && !!who.user && !who.qr);
+    if (out.result === 'served') {
+      // The meal QR / band goes too, so the server checks it when this arrives.
+      if (!await this.saveDesk('scan', { user: staff._id, ...(who.qr ? { qr: who.qr } : {}) }, `Desk: ${staff.name} — served`)) return;
+      this.gate.found();
+    } else if (out.result !== 'ready') {
+      this.gate.notFound();
+    }
+    this.outcome = out;
+  }
+
+  /** Save a desk action on this phone; true when saved. */
+  private async saveDesk(route: 'scan' | 'decide' | 'serve-pass', body: Record<string, unknown>, label: string): Promise<boolean> {
+    if (!this.event) return false;
+    this.busy = true;
+    try {
+      await this.hospitality.queueDesk(route, { event: this.event._id, ...body }, label);
+      this.saved = true;
+      await this.useDeskList();
+      return true;
+    } catch {
+      this.gate.error();
+      this.notify.openErrorSnackBar('Could not save this on the phone. Try again when online.');
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The guest card again, with the plates just saved. */
+  private refreshGuest(passId: string) {
+    const list = this.deskList, meal = list && openMealOf(list);
+    const g = meal?.guests.find(x => x.passId === passId);
+    if (meal && g && this.event) this.outcome = guestOutcomeOf(meal, g, this.hospitality.pendingDesk(this.event._id));
   }
 
   openWalkIn() {

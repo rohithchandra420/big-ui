@@ -4,6 +4,9 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { AuthService } from './auth.service';
 import { NotificationService } from './notification.service';
 import { User } from './user.model';
+import { of } from 'rxjs';
+import { OfflineStoreService } from './offline/offline-store.service';
+import { ConfirmationService } from '../shared/confirm-dialog/confirmation.service';
 
 const mockNotificationService = {
     openSucessSnackBar: jasmine.createSpy('openSucessSnackBar'),
@@ -27,6 +30,7 @@ describe('AuthService', () => {
             providers: [
                 AuthService,
                 { provide: NotificationService, useValue: mockNotificationService },
+                { provide: ConfirmationService, useValue: { confirm: () => of(false) } },
             ],
         });
         service = TestBed.inject(AuthService);
@@ -99,6 +103,58 @@ describe('AuthService', () => {
             service.logOut();
             httpMock.expectOne(r => r.url.includes('/user/logout')).flush({});
             expect(service.currentUser).toBeNull();
+        });
+
+        describe('with changes saved offline (PWA Phase 3)', () => {
+            let store: OfflineStoreService;
+            let confirm: jasmine.Spy;
+
+            beforeEach(() => {
+                store = TestBed.inject(OfflineStoreService);
+                spyOn(store, 'clearAll').and.returnValue(Promise.resolve());
+                confirm = spyOn(TestBed.inject(ConfirmationService), 'confirm');
+                service.user.next(new User('Test', 'a@b.com', '', 'VOL', '', '', '123'));
+                store.pendingNow = 2;
+            });
+
+            afterEach(() => store.pendingNow = 0);
+
+            it('asks first, and stays logged in on Cancel', () => {
+                confirm.and.returnValue(of(false));
+                service.logOut();
+                httpMock.expectNone(r => r.url.includes('/user/logout'));
+                expect(confirm.calls.mostRecent().args[0].message).toContain('2 changes');
+                expect(service.currentUser).not.toBeNull();
+                expect(store.clearAll).not.toHaveBeenCalled();
+            });
+
+            it('logs out and removes the saved changes on confirm', () => {
+                confirm.and.returnValue(of(true));
+                service.logOut();
+                httpMock.expectOne(r => r.url.includes('/user/logout')).flush({});
+                expect(service.currentUser).toBeNull();
+                expect(store.clearAll).toHaveBeenCalled();
+            });
+
+            it('does not ask when nothing is waiting', () => {
+                store.pendingNow = 0;
+                service.logOut();
+                httpMock.expectOne(r => r.url.includes('/user/logout')).flush({});
+                expect(confirm).not.toHaveBeenCalled();
+                expect(store.clearAll).toHaveBeenCalled();
+            });
+        });
+    });
+
+    describe('handleSessionExpired (PWA Phase 3)', () => {
+        it('drops saved copies but keeps changes waiting to be sent', () => {
+            const store = TestBed.inject(OfflineStoreService);
+            spyOn(store, 'clearCache').and.returnValue(Promise.resolve());
+            spyOn(store, 'clearAll');
+            service.user.next(new User('Test', 'a@b.com', '', 'VOL', '', '', '123'));
+            service.handleSessionExpired();
+            expect(store.clearCache).toHaveBeenCalled();
+            expect(store.clearAll).not.toHaveBeenCalled();
         });
     });
 

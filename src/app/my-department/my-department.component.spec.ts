@@ -2,7 +2,12 @@ import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks } from '@angular/
 import { DateTimeComponent } from '../shared/date-time/date-time.component';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, map, of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { OfflineCacheService } from '../core/offline/offline-cache.service';
+import { ConnectionService, ConnectionState } from '../core/offline/connection.service';
+import { AttendanceSyncService } from '../core/offline/attendance-sync.service';
+import { OfflineQueueService } from '../core/offline/offline-queue.service';
 import { MyDepartmentComponent } from './my-department.component';
 import { DepartmentService, AttendanceRosterEntry } from '../core/department.service';
 import { AuthService } from '../core/auth.service';
@@ -25,11 +30,26 @@ describe('MyDepartmentComponent', () => {
   let role: string;
   let notify: jasmine.SpyObj<NotificationService>;
   let confirm: jasmine.SpyObj<ConfirmationService>;
+  let state$: BehaviorSubject<ConnectionState>;
+  /** P3-2: the saved-copy layer; by default it passes the live answer through. */
+  let cache: { cachedGet: jasmine.Spy };
+  let sync: { items$: BehaviorSubject<any[]>; remove: jasmine.Spy };
+  let pendingTicks: { userId: string; slot: string; value: boolean }[];
   const el = () => fixture.nativeElement as HTMLElement;
 
   beforeEach(async () => {
     role = 'TL';
-    depts = jasmine.createSpyObj('DepartmentService', ['getMyDepartments', 'getDepartmentDetail', 'getAttendance', 'markAttendance', 'getAttendanceReport', 'getSummary', 'getSummaryMatrix', 'getUsersMatrix', 'getAttendanceMatrix', 'memberProfile', 'setMemberRole']);
+    state$ = new BehaviorSubject<ConnectionState>('online');
+    cache = { cachedGet: jasmine.createSpy('cachedGet').and.callFake((_k: string, r: any) => r.pipe(map(data => ({ data, asOf: new Date(), fromCache: false })))) };
+    sync = { items$: new BehaviorSubject<any[]>([]), remove: jasmine.createSpy('remove') };
+    pendingTicks = [];
+    depts = jasmine.createSpyObj('DepartmentService', ['queueAttendance', 'pendingAttendance', 'overwriteAttendance', 'getMyDepartments', 'getDepartmentDetail', 'getAttendance', 'markAttendance', 'getAttendanceReport', 'getSummary', 'getSummaryMatrix', 'getUsersMatrix', 'getAttendanceMatrix', 'memberProfile', 'setMemberRole']);
+    depts.pendingAttendance.and.callFake(() => pendingTicks);
+    depts.queueAttendance.and.callFake((_id: string, _d: string, entries: any[]) => {
+      entries.forEach(e => ['morning', 'afternoon', 'night'].forEach(sl => { if (typeof e[sl] === 'boolean') pendingTicks.push({ userId: e.userId, slot: sl, value: e[sl] }); }));
+      return Promise.resolve({} as any);
+    });
+    depts.overwriteAttendance.and.returnValue(of({ date: '', department: '', records: [], conflicts: [] } as any));
     depts.getMyDepartments.and.callFake(() => of(role === 'TL'
       ? [{ _id: 'd1', name: 'Stage Crew' } as any]
       : [{ _id: 'ALL', name: 'All departments' } as any, { _id: 'd1', name: 'Stage Crew' } as any, { _id: 'd2', name: 'Decor' } as any]));
@@ -56,7 +76,11 @@ describe('MyDepartmentComponent', () => {
         { provide: NotificationService, useValue: notify },
         { provide: ConfirmationService, useValue: confirm },
         { provide: EventService, useValue: { activeEvent: new BehaviorSubject<any>({ _id: 'e1', name: 'BiG 7.0' }), currentActiveEvent: { _id: 'e1', name: 'BiG 7.0' } } },
-        { provide: TaskService, useValue: tasks }
+        { provide: TaskService, useValue: tasks },
+        { provide: OfflineCacheService, useValue: cache },
+        { provide: ConnectionService, useValue: { state$, get state() { return state$.value; } } },
+        { provide: AttendanceSyncService, useValue: sync },
+        { provide: OfflineQueueService, useValue: { pending$: new BehaviorSubject<any[]>([]) } }
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -233,4 +257,82 @@ describe('MyDepartmentComponent', () => {
     component.openMember('u9', 'Devi');
     expect(component.roleNote({ name: 'Devi', role: 'TL', teams: ['Decor', 'Stage Crew'] } as any)).toContain('Admin › Users');
   }));
+
+  describe('offline (PWA Phase 3, P3-2)', () => {
+    it('saves each view per event and department / date', fakeAsync(() => {
+      start();
+      const keys = cache.cachedGet.calls.allArgs().map(a => a[0]);
+      expect(keys).toContain('mydept:e1:depts');
+      expect(keys.some((k: string) => k.startsWith('mydept:e1:att:'))).toBeTrue();
+    }));
+
+    it('with no answer, shows the saved copy with the bar', fakeAsync(() => {
+      cache.cachedGet.and.callFake((_k: string, r: any) => r.pipe(map(data => ({ data, asOf: new Date('2026-12-01T05:12:00Z'), fromCache: true }))));
+      state$.next('offline');
+      start();
+      fixture.detectChanges();
+      expect(component.asof).toBe('offline');
+      expect(fixture.nativeElement.querySelector('app-offline-asof')).toBeTruthy();
+    }));
+
+    it('offline and never saved: the "not available offline yet" panel, no error alert', fakeAsync(() => {
+      cache.cachedGet.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, error: 'offline-no-copy' })));
+      start();
+      fixture.detectChanges();
+      expect(component.offlineNoCopy).toBeTrue();
+      expect(notify.openErrorSnackBar).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('app-offline-none')).toBeTruthy();
+    }));
+  });
+
+  describe('attendance offline (PWA Phase 3, P3-5)', () => {
+    it('offline Save keeps only the changed ticks on this phone, and shows them as not sent', fakeAsync(() => {
+      role = 'TL';
+      start();
+      const row = component.roster[0];
+      const before = { morning: row.morning, afternoon: row.afternoon, night: row.night };
+      state$.next('offline');
+      component.toggleSlot(row, 'night');
+      component.saveAttendance();
+      flushMicrotasks(); fixture.detectChanges();
+      expect(depts.markAttendance).not.toHaveBeenCalled();
+      const entries = depts.queueAttendance.calls.mostRecent().args[2];
+      expect(entries).toEqual([{ userId: row.userId, night: !before.night }]);
+      expect(component.isPending(row, 'night')).toBeTrue();
+      expect(component.unsavedCount).toBe(0);
+      expect(fixture.nativeElement.textContent).toContain('saved on this phone');
+    }));
+
+    it('ticks saved offline earlier are shown on the roster when it loads', fakeAsync(() => {
+      role = 'TL';
+      pendingTicks = [{ userId: 'u1', slot: 'night', value: true }];
+      start();
+      const row = component.roster.find(r => r.userId === 'u1');
+      if (row) {
+        expect(row.night).toBeTrue();
+        expect(component.isPending(row, 'night')).toBeTrue();
+      }
+    }));
+
+    it('slots another department marked before the save arrived: the Overwrite prompt; yes overwrites only those', fakeAsync(() => {
+      role = 'TL';
+      confirm.confirm.and.returnValue(of(true));
+      start();
+      sync.items$.next([{ id: 'op1', deptId: 'd1', date: '2026-12-01', conflicts: [{ userId: 'u1', slot: 'morning', existingDepartment: { _id: 'd9', name: 'Decor' } }], names: { u1: 'Asha Rao' } }]);
+      flushMicrotasks();
+      expect(confirm.confirm.calls.mostRecent().args[0].message).toContain('Asha Rao — morning (already marked by Decor)');
+      expect(depts.overwriteAttendance).toHaveBeenCalledWith('d1', '2026-12-01', [jasmine.objectContaining({ userId: 'u1', slot: 'morning' })]);
+      expect(sync.remove).toHaveBeenCalledWith('op1');
+    }));
+
+    it('no to the prompt leaves them and clears the question', fakeAsync(() => {
+      role = 'TL';
+      confirm.confirm.and.returnValue(of(false));
+      start();
+      sync.items$.next([{ id: 'op2', deptId: 'd1', date: '2026-12-01', conflicts: [{ userId: 'u1', slot: 'night' }], names: {} }]);
+      flushMicrotasks();
+      expect(depts.overwriteAttendance).not.toHaveBeenCalled();
+      expect(sync.remove).toHaveBeenCalledWith('op2');
+    }));
+  });
 });

@@ -4,6 +4,8 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { BehaviorSubject } from 'rxjs';
 
 import { EventService } from './event.service';
+import { OfflineCacheService } from './offline/offline-cache.service';
+import { ConnectionService } from './offline/connection.service';
 import { AuthService } from './auth.service';
 import { User } from './user.model';
 import { EventItem } from '../models/event.model';
@@ -140,7 +142,8 @@ describe('EventService', () => {
 
         const freshUserSubject = new BehaviorSubject<User | null>(null);
         const http = TestBed.inject(HttpClient);
-        const freshService = new EventService(http, { currentUser$: freshUserSubject.asObservable() } as AuthService);
+        const freshService = new EventService(http, { currentUser$: freshUserSubject.asObservable() } as AuthService,
+            TestBed.inject(OfflineCacheService), TestBed.inject(ConnectionService));
 
         // The constructor's subscription has already fired with the initial
         // null by this point — it must not have cleared the persisted id.

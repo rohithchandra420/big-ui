@@ -17,10 +17,13 @@
   </div>
 
   <div class="alert alert-danger" *ngIf="loadError">Could not load the Billboard. Check your connection and try again.</div>
+  <!-- PWA Phase 3 (P3-2): saved copy / never saved on this phone -->
+  <app-offline-asof [mode]="asof" [asOf]="asOfTime"></app-offline-asof>
+  <app-offline-none *ngIf="offlineNoCopy && !notes.length"></app-offline-none>
 
   <div class="bb-board">
     <div class="bb-empty" *ngIf="loading">Loading…</div>
-    <div class="bb-empty" *ngIf="!loading && !loadError && !shown.length">
+    <div class="bb-empty" *ngIf="!loading && !loadError && !offlineNoCopy && !shown.length">
       {{ tab === 'unread' && notes.length ? 'All caught up, nothing new on the board.' : 'Nothing on the board yet.' }}
     </div>
 
@@ -37,7 +40,7 @@
     </button>
   </div>
 
-  <button type="button" class="pill-btn bb-more" *ngIf="hasMore && tab === 'all'" [disabled]="loadingMore" (click)="showOlder()">
+  <button type="button" class="pill-btn bb-more" *ngIf="hasMore && tab === 'all' && !offline" [disabled]="loadingMore" (click)="showOlder()">
     <mat-icon>expand_more</mat-icon>{{ loadingMore ? 'Loading…' : 'Show older' }}
   </button>
 </div>

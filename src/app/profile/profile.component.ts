@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ProfileService } from './profile.service';
-import { Subscription, lastValueFrom } from 'rxjs';
+import { Subscription, distinctUntilChanged, lastValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { NotificationService } from '../core/notification.service';
 import { DepartmentService, MyAttendanceRecord } from '../core/department.service';
@@ -10,6 +10,9 @@ import { AvatarService } from '../core/avatar.service';
 import { ConfirmationService } from '../shared/confirm-dialog/confirmation.service';
 import { EventService } from '../core/event.service';
 import { PHONE_PATTERN } from '../core/phone';
+import { OfflineCacheService, isOfflineNoCopy } from '../core/offline/offline-cache.service';
+import { ConnectionService } from '../core/offline/connection.service';
+import { AsOfMode, asOfMode } from '../shared/offline-asof/offline-asof.component';
 
 interface PermissionEntry {
   moduleKey: string;
@@ -48,6 +51,13 @@ export class ProfileComponent implements OnInit, OnDestroy {
   mealQr = '';
   mealQrBusy = false;
 
+  // PWA Phase 3 (P3-2): details, meal QR, stays and attendance are saved per
+  // user; the saved copy shows first, then the live one.
+  asof: AsOfMode | null = null;
+  asOfTime: Date | null = null;
+  offlineNoCopy = false;
+  private connSub?: Subscription;
+
   attendanceHistory: MyAttendanceRecord[] = [];
   loadingAttendance = false;
   readonly deptShortCode = deptShortCode;
@@ -64,7 +74,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private departmentService: DepartmentService,
     private avatarService: AvatarService,
     private confirmationService: ConfirmationService,
-    private eventService: EventService
+    private eventService: EventService,
+    private cache: OfflineCacheService,
+    private connection: ConnectionService
   ) {}
 
   ngOnInit(): void {
@@ -86,12 +98,20 @@ export class ProfileComponent implements OnInit, OnDestroy {
         this.loadAttendanceHistory();
       }
     });
+    // Back online after showing a saved copy: load the live details.
+    this.connSub = this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (state === 'offline') { if (this.profileData) this.asof = 'offline'; return; }
+      if ((this.asof === 'offline' || this.offlineNoCopy) && this.loggedInUser?._id) {
+        this.loadProfile(); this.loadMealQr(); this.loadAttendanceHistory();
+        this.loadMyStay(this.eventService.activeEvent.value?._id);
+      }
+    });
   }
 
   loadAttendanceHistory() {
     this.loadingAttendance = true;
-    this.departmentService.getMyAttendance().subscribe({
-      next: (records) => {
+    this.cache.cachedGet('profile:attendance', this.departmentService.getMyAttendance(), { copyFirst: true }).subscribe({
+      next: ({ data: records }) => {
         // Most-recent-first for a profile history view.
         this.attendanceHistory = records.slice().reverse();
         this.loadingAttendance = false;
@@ -123,7 +143,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   /** Hospitality H2: shown at the Serving desk. */
   loadMealQr() {
-    this.profileService.getMealQr().subscribe({ next: r => this.mealQr = r.image, error: () => this.mealQr = '' });
+    // Saved too: the QR can still be shown at the Serving desk with no signal.
+    this.cache.cachedGet('profile:meal-qr', this.profileService.getMealQr(), { copyFirst: true })
+      .subscribe({ next: c => this.mealQr = c.data.image, error: () => { if (!this.mealQr) this.mealQr = ''; } });
   }
 
   newMealQr() {
@@ -177,14 +199,19 @@ export class ProfileComponent implements OnInit, OnDestroy {
   private loadMyStay(eventId: string | undefined) {
     this.myStays = [];
     if (!eventId) return;
-    this.profileService.getMyStay(eventId).subscribe({ next: r => this.myStays = r.stays, error: () => this.myStays = [] });
+    this.cache.cachedGet('profile:stay:' + eventId, this.profileService.getMyStay(eventId), { copyFirst: true })
+      .subscribe({ next: c => this.myStays = c.data.stays, error: () => this.myStays = [] });
   }
   stayDate(d: string) { return new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
   trackStay(_: number, s: { _id: string }) { return s._id; }
 
   loadProfile() {
-    this.profileService.getProfileDetails(this.loggedInUser._id).subscribe({
-      next: (user) => {
+    this.cache.cachedGet('profile:details', this.profileService.getProfileDetails(this.loggedInUser._id), { copyFirst: true }).subscribe({
+      next: (c) => {
+        const user = c.data;
+        this.asof = asOfMode(c, this.connection.state === 'offline');
+        this.asOfTime = c.asOf;
+        this.offlineNoCopy = false;
         this.profileData = user;
         this.profileForm.patchValue({
           name: user.name,
@@ -195,7 +222,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
         this.buildMemberDepartments(user);
         this.buildPermissionEntries(user);
       },
-      error: (err) => console.error(err)
+      error: (err) => {
+        if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
+        console.error(err);
+      }
     });
   }
 
@@ -295,5 +325,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.userSub?.unsubscribe();
     this.eventSub?.unsubscribe();
+    this.connSub?.unsubscribe();
   }
 }

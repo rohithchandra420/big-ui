@@ -15,6 +15,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.88.0] - 2026-12-01
+
+### Added
+- Offline app, groundwork (PWA Phase 3). New notices: "Slow connection" when answers are slow or don't arrive; "n changes waiting to send" with Send now; "Couldn't send" listing changes the server refused, with the reason and Dismiss. The Offline notice says that changes saved there are sent once back online. No page saves changes offline yet; that comes with the next Phase 3 stories.
+- Connection pill, always visible: Online (green), Slow (yellow) or Offline (red), with the number of changes waiting and, in red, the number that couldn't be sent. On a computer it sits under your name at the bottom of the menu, next to the version; on a phone, at the right end of the top bar. Tapping it shows any notes you closed.
+- Every note now has a close button. Notes appear in the bottom-right corner on a computer (where the alerts show) and at the bottom of the screen on a phone, together with the email sending progress.
+- A read that gets no answer at all is tried once more after a moment. Changes are never sent twice automatically.
+- Logging out while changes are still waiting asks first, because logging out removes them. When a session expires, the waiting changes stay and are sent after the same person logs in again. If someone else logs in on the phone, the previous person's offline data is removed.
+- Read offline: Dashboard, My Profile (including the meal QR), Billboard and My Department keep the last copy you saw on this phone. Offline they show it with a red "Offline copy · as of 10:42" bar; a page never opened online says "Not available offline yet". The event list is kept too, so the app still knows your event offline.
+- Dashboard, My Profile and Billboard open at once with the last copy on a slow connection (yellow "Showing the copy from 10:42" bar) and switch to the latest numbers when they arrive. My Department always waits for the latest when online, so attendance is marked from current data.
+- Dashboard: the first load shows placeholder cards in the page's layout instead of "Loading…"; a failed refresh keeps the numbers on screen ("Couldn't update — showing 10:42") instead of an error; it stops refreshing while offline and refreshes as soon as you are back online.
+- Changes tried while offline get one clear message: "You're offline — this needs a connection." A Billboard note opened offline shows as read and is marked read once you are back online.
+- Workshop door offline: opening a session's door online saves its lists and the event's door list on the phone (removed 3 days after the event, and on logout). Offline, scanning or searching works as usual; the phone applies the door rules and shows the result at once with "Saved · sends when online", and the lists and numbers update. Rows not sent yet say "not sent". Replaced and staff bands are recognised; a band linked after the list was saved asks you to search by name. If the connection drops in the middle of a scan, the scan is saved the same way. Anything the server refuses later shows under "Couldn't send".
+- Serving desk offline: the desk saves its desk list on the phone while online. Offline, scanning a meal QR, wrist band or Meal Pass, or tapping a name, works as usual: the phone applies the desk rules, the plate is saved with "Saved · sends when online", and the served count and "Just served" update (unsent rows say "not sent"). Notify TLs, the walk-in guest pass, Link band and Close Mess Hall need a connection. If the connection drops in the middle of a scan, it is saved the same way.
+- My Department attendance offline: on a day opened while online, Save works without a connection. Only the ticks you changed are kept on the phone and sent later; they show a small clock until sent, and the save bar says how many are waiting. If another department marked one of those slots in the meantime, the usual "Overwrite attendance" question appears the next time My Department is open.
+
 ## [1.87.2] - 2026-11-28
 
 ### Changed

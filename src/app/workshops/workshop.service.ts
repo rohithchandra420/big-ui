@@ -1,6 +1,11 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
+import { Cached, OfflineCacheService } from '../core/offline/offline-cache.service';
+import { OfflineQueueService } from '../core/offline/offline-queue.service';
+import { QueuedOp } from '../core/offline/offline-store.service';
+import { EventService } from '../core/event.service';
+import { DoorList } from './door-offline';
 import { environment } from '../../environments/environment';
 import { DoorAnswer, EntryAdded, LiveSession, ReportPerson, WorkshopReports, EntryCounts, EntryPass, PersonRef, SessionInput, SessionLists, SessionSaved, Workshop, WorkshopCategory, WorkshopSchedule, WorkshopSession, WorkshopSetup, WorkshopVenue } from './workshops.model';
 
@@ -9,7 +14,8 @@ import { DoorAnswer, EntryAdded, LiveSession, ReportPerson, WorkshopReports, Ent
 export class WorkshopService {
   private url = environment.URL + '/workshops';
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private cache: OfflineCacheService, private queue: OfflineQueueService,
+              private events: EventService) {}
 
   getSetup(eventId: string): Promise<WorkshopSetup> {
     return firstValueFrom(this.http.get<WorkshopSetup>(this.url + '/setup', { params: { event: eventId } }));
@@ -106,4 +112,32 @@ export class WorkshopService {
   letIn(sessionId: string, entryId: string): Promise<DoorAnswer> {
     return firstValueFrom(this.http.post<DoorAnswer>(`${this.url}/sessions/${sessionId}/entries/${entryId}/admit`, {}));
   }
+
+  // ── PWA Phase 3 (P3-3): the door offline ──────────────────
+
+  /** The session's lists, saved per user + event (network-first: the live lists when online). */
+  getListsSaved(sessionId: string): Observable<Cached<SessionLists>> {
+    const ev = this.events.currentActiveEvent?._id || 'none';
+    return this.cache.cachedGet(`workshop:lists:${ev}:${sessionId}`,
+      this.http.get<SessionLists>(`${this.url}/sessions/${sessionId}/entries`));
+  }
+
+  /** The event's door list (Workshop team only), saved on this phone; removed 3 days after the event. */
+  doorList(eventId: string): Observable<Cached<DoorList>> {
+    return this.cache.cachedGet(`workshop:door-list:${eventId}`,
+      this.http.get<DoorList>(`${this.url}/door-list`, { params: { event: eventId } }));
+  }
+
+  /** Save a door action to send when online (sent with the scan's time; never twice). */
+  queueDoor(sessionId: string, body: { passId: string; confirmReplaced?: boolean; letIn?: boolean }, label: string): Promise<QueuedOp> {
+    return this.queue.enqueue({ kind: DOOR_KIND, label, method: 'POST', url: `${this.url}/sessions/${sessionId}/door`, body });
+  }
+
+  /** Door actions for this session still waiting to be sent, oldest first. */
+  pendingDoor(sessionId: string): QueuedOp[] {
+    return this.queue.pending$.value.filter(o => o.kind === DOOR_KIND && o.url.endsWith(`/sessions/${sessionId}/door`));
+  }
 }
+
+/** OfflineQueueService kind for Workshop door actions. */
+export const DOOR_KIND = 'workshop-door';

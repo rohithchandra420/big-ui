@@ -113,6 +113,11 @@
     </button>
   </div>
 
-  <div class="sidebar-version">v{{ appVersion }}</div>
+  <!-- PWA Phase 3: connection pill (option A, user 2026-12-01) next to the version -->
+  <div class="sidebar-net" *ngIf="isAuthenticated">
+    <app-net-status></app-net-status>
+    <span class="sidebar-version">v{{ appVersion }}</span>
+  </div>
+  <div class="sidebar-version" *ngIf="!isAuthenticated">v{{ appVersion }}</div>
 
 </div>

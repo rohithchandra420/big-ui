@@ -10,6 +10,11 @@
 <div class="hd-page">
   <div class="alert alert-warning" *ngIf="!event && !loading">Pick an event in the sidebar.</div>
   <div class="alert alert-danger" *ngIf="loadError">{{ loadError }} <a href="#" (click)="$event.preventDefault(); load()">Try again</a></div>
+  <!-- PWA Phase 3 (P3-4): the desk from the list saved on this phone -->
+  <div class="sl-offline" *ngIf="deskAsOf && deskList" role="status">
+    <mat-icon>cloud_off</mat-icon>
+    <span><b>Offline · desk list as of {{ time(deskList.asOf) }} ({{ deskList.staff.length | number }} staff<ng-container *ngIf="desk?.open"> · {{ guestCount }} Meal Passes</ng-container>).</b> Serves are saved on this phone and sent when you're back online.</span>
+  </div>
 
   <div class="hd-grid" *ngIf="desk">
     <div class="hd-main">
@@ -18,7 +23,7 @@
         <mat-icon class="ms-fill">lunch_dining</mat-icon>
         <div><b>{{ o.label }} is open</b><small>{{ time(o.start) }} – {{ time(o.end) }} · {{ closesIn }}</small></div>
         <div class="hd-served"><b>{{ o.served }}</b><small>of {{ o.expected }} served</small></div>
-        <button type="button" class="pill-btn hd-close" [disabled]="busy" (click)="closeMess()"><mat-icon>door_front</mat-icon>Close Mess Hall</button>
+        <button type="button" class="pill-btn hd-close" [disabled]="busy || offline" (click)="closeMess()"><mat-icon>door_front</mat-icon>Close Mess Hall</button>
       </div>
       <div class="hd-now closed" *ngIf="!desk.open">
         <mat-icon class="ms-fill">door_front</mat-icon>
@@ -39,7 +44,7 @@
             <button type="button" class="btn-cta hd-scanbtn" [disabled]="!desk.open || busy" (click)="scanQr()">
               <mat-icon class="ms-fill">qr_code_scanner</mat-icon>Scan QR
             </button>
-            <button type="button" class="pill-btn" [disabled]="!desk.open || busy" (click)="openWalkIn()"><mat-icon>confirmation_number</mat-icon>Walk-in guest pass</button>
+            <button type="button" class="pill-btn" [disabled]="!desk.open || busy || offline" (click)="openWalkIn()"><mat-icon>confirmation_number</mat-icon>Walk-in guest pass</button>
             <p class="hx-muted hd-ehint">{{ listPickable ? 'Scan a meal QR, wrist band or Meal Pass — or tap a name below.' : desk.open ? 'Tapping a name works on the open meal only.' : 'Scanning and tapping work while a meal is open.' }}</p>
           </div>
           <div class="hx-epick" role="group" aria-label="Pick a day and meal">
@@ -64,7 +69,7 @@
       <div class="hx-hd">
         <h2><mat-icon class="ms-fill">history</mat-icon>Just served</h2>
         <span class="grow"></span>
-        <button type="button" class="pill-btn hx-warn" *ngIf="desk.flaggedToReport" [disabled]="busy" (click)="notifyTls()">
+        <button type="button" class="pill-btn hx-warn" *ngIf="desk.flaggedToReport" [disabled]="busy || offline" (click)="notifyTls()">
           <mat-icon>notifications_active</mat-icon>Notify TLs ({{ desk.flaggedToReport }})
         </button>
       </div>
@@ -72,6 +77,7 @@
         <div class="hd-li" *ngFor="let x of desk.recent; trackBy: trackLog">
           <span class="hd-t">{{ time(x.at) }}</span>
           <span class="grow">{{ x.name }}<ng-container *ngIf="x.guest"> · {{ x.plates }} plate{{ x.plates === 1 ? '' : 's' }}</ng-container></span>
+          <span class="sl-q" *ngIf="$any(x).pending"><mat-icon>schedule</mat-icon>not sent</span>
           <span class="hd-tag" [ngClass]="x.decision">{{ x.decision === 'served_flagged' ? (x.reason || 'Served') : decisionLabels[x.decision] }}</span>
         </div>
         <p class="hx-muted" *ngIf="!desk.recent?.length">Nobody served yet this meal.</p>
@@ -150,7 +156,7 @@
             <div class="hx-muted">{{ r.person.role }} · {{ r.person.department?.name || 'No department' }}<ng-container *ngIf="r.result === 'flag' && $any(r).teamLeads.length"> · TL: {{ $any(r).teamLeads.join(', ') }}</ng-container><ng-container *ngIf="r.result === 'duplicate' && $any(r).lastServedBy"> · served by {{ $any(r).lastServedBy }}</ng-container></div>
             <div class="hd-food"><span class="food-mark" [ngClass]="r.person.foodPreference === 'non-veg' ? 'nonveg' : 'veg'"></span>{{ r.person.foodPreference === 'non-veg' ? 'Non-veg' : 'Veg' }}
               <span class="hd-wband"><mat-icon>watch</mat-icon>{{ r.person.band ? 'Band linked' : 'No band' }}</span>
-              <button type="button" class="hd-link" [disabled]="busy" (click)="linkBand(!!r.person.band)">{{ r.person.band ? 'Replace band' : 'Link band' }}</button>
+              <button type="button" class="hd-link" [disabled]="busy || offline" (click)="linkBand(!!r.person.band)">{{ r.person.band ? 'Replace band' : 'Link band' }}</button>
             </div>
             <div class="hd-breason" *ngIf="bandReasonOpen">
               <input type="text" maxlength="200" [(ngModel)]="bandReason" placeholder="Why replace? e.g. Lost it" aria-label="Reason to replace the band" (keyup.enter)="linkBand(true)" />
@@ -183,6 +189,7 @@
         <div class="hd-body hx-muted" *ngIf="done || r.result === 'served'">Recorded — ready for the next person.</div>
       </div>
 
+      <span class="sl-saved hd-saved" *ngIf="saved"><mat-icon>schedule_send</mat-icon>Saved · sends when online</span>
       <div class="hd-next" *ngIf="outcome || notStaff">
         <button type="button" class="btn-cta" (click)="nextPerson()"><mat-icon>qr_code_scanner</mat-icon>Next person · scan</button>
         <button type="button" class="btn-ghost" (click)="closePanel()">Close</button>

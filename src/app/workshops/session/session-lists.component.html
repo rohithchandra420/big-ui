@@ -9,23 +9,29 @@
     <span class="reg-chip" [class.on]="data.registrationOpen">
       <span class="dot"></span>Pre-registration {{ data.registrationOpen ? 'open' + (s?.regManual === true ? '' : ' · closes ' + time(regCloses)) : 'closed' }}
     </span>
-    <span class="reg-chip" [class.on]="data.doorOpen" [class.shut]="s?.doorManual === false">
-      <span class="dot"></span>Entry {{ data.doorOpen ? 'open' : 'closed' }}
+    <span class="reg-chip" [class.on]="!doorClosed" [class.shut]="s?.doorManual === false">
+      <span class="dot"></span>Entry {{ !doorClosed ? 'open' : 'closed' }}
     </span>
   </div>
   <!-- Navigation Tabs: Back + this section's pages -->
   <app-section-header></app-section-header>
 </div>
 
+<!-- PWA Phase 3 (P3-3): never opened on this phone, and offline -->
+<div class="asof-none" *ngIf="offlineNoCopy && !data" role="status">
+  <mat-icon>cloud_off</mat-icon><b>Door not available offline yet</b>
+  <span>Open this session's door once while online and it will be saved on this phone.</span>
+</div>
+
 <div class="alert alert-danger" *ngIf="loadError">{{ loadError }} <a href="#" (click)="$event.preventDefault(); load()">Try again</a></div>
 
 <ng-container *ngIf="data as d">
   <div class="stat-row">
-    <div class="stat"><div class="stat-l">On the list</div><div class="stat-n">{{ d.counts.pre }} <small>/ {{ d.counts.limit }}</small></div><div class="stat-s">soft limit</div></div>
-    <div class="stat"><div class="stat-l">Waitlist</div><div class="stat-n">{{ d.counts.wait }}</div><div class="stat-s">moves up automatically</div></div>
-    <div class="stat"><div class="stat-l">Walk-ins</div><div class="stat-n">{{ d.counts.walkin }}</div><div class="stat-s">came to the door</div></div>
-    <div class="stat" [class.alert-stat]="d.counts.attended > d.counts.capacity">
-      <div class="stat-l">Attended</div><div class="stat-n">{{ d.counts.attended }} <small>/ {{ d.counts.capacity }}</small></div><div class="stat-s">venue capacity</div>
+    <div class="stat"><div class="stat-l">On the list</div><div class="stat-n">{{ counts?.pre }} <small>/ {{ counts?.limit }}</small></div><div class="stat-s">soft limit</div></div>
+    <div class="stat"><div class="stat-l">Waitlist</div><div class="stat-n">{{ counts?.wait }}</div><div class="stat-s">moves up automatically</div></div>
+    <div class="stat"><div class="stat-l">Walk-ins</div><div class="stat-n">{{ counts?.walkin }}</div><div class="stat-s">came to the door</div></div>
+    <div class="stat" [class.alert-stat]="(counts?.attended || 0) > (counts?.capacity || 0)">
+      <div class="stat-l">Attended</div><div class="stat-n">{{ counts?.attended }} <small>/ {{ counts?.capacity }}</small></div><div class="stat-s">venue capacity</div>
     </div>
   </div>
 
@@ -42,6 +48,12 @@
   <div class="warn-banner" *ngIf="tab === 'list' && !d.registrationOpen">
     Pre-registration is closed for this session, so nobody can be added to the list. Open it from the session in the Planner.
   </div>
+  <!-- P3-3: offline / saved copy -->
+  <div class="sl-offline" *ngIf="tab === 'door' && !readOnly && (offline || listsAsOf)" role="status">
+    <mat-icon>cloud_off</mat-icon>
+    <span *ngIf="doorList"><b>Offline · door list as of {{ time(doorList.asOf) }} ({{ doorList.passes.length | number }} people).</b> Scans are saved on this phone and sent when you're back online.</span>
+    <span *ngIf="!doorList"><b>Offline · this phone has no door list yet.</b> People on this session's lists can still be found; open the door once while online to save everyone.</span>
+  </div>
   <div class="sl-note" *ngIf="tab === 'door'" [class.shut]="doorClosed">
     <mat-icon>{{ doorClosed ? 'door_front' : 'door_open' }}</mat-icon>
     {{ doorNote }}
@@ -56,7 +68,7 @@
     <div class="sl-search">
       <label class="search-field">
         <mat-icon>search</mat-icon>
-        <input type="text" [ngModel]="search" (ngModelChange)="onSearch($event)" placeholder="Or search name, email, phone or Booking ID"
+        <input type="text" [ngModel]="search" (ngModelChange)="onSearch($event)" [placeholder]="offline && doorList ? 'Or search name, email, phone or Booking ID (on this phone)' : 'Or search name, email, phone or Booking ID'"
                aria-label="Search people" [disabled]="(tab === 'list' && !d.registrationOpen) || (tab === 'door' && doorClosed)">
       </label>
       <div class="sl-results" *ngIf="results.length || (searched && !searching)">
@@ -78,6 +90,7 @@
       <div class="sl-out-title">{{ o.title }}</div>
       <div class="sl-out-detail">{{ o.detail }}</div>
       <ul class="sl-out-warn" *ngIf="o.warnings?.length"><li *ngFor="let w of o.warnings">{{ w }}</li></ul>
+      <span class="sl-saved" *ngIf="o.saved"><mat-icon>schedule_send</mat-icon>Saved · sends when online</span>
       <app-band-alert *ngIf="o.flag" [band]="o.flag.band"></app-band-alert>
       <div class="sl-out-acts">
         <button type="button" class="btn-ghost" (click)="dismiss()">{{ o.letIn ? 'Keep waiting' : o.flag ? 'Cancel' : 'Done' }}</button>
@@ -103,12 +116,15 @@
                 <td class="strong">{{ e.pass?.name || '(deleted pass)' }}<span class="badge ba late" *ngIf="e.late">Late</span></td>
                 <td class="hide-sm">{{ bookingId(e.pass) }}{{ e.pass?.band ? ' · ' + e.pass?.band?.code : '' }}</td>
                 <td>
+                  <span class="sl-q" *ngIf="$any(e).pending"><mat-icon>schedule</mat-icon>{{ e.attendedAt ? 'In ' + time(e.attendedAt) : 'Waiting' }} · not sent</span>
+                  <ng-container *ngIf="!$any(e).pending">
                   <span class="badge bg" *ngIf="e.attendedAt; else waiting">In {{ time(e.attendedAt) }}</span>
                   <ng-template #waiting><span class="muted">{{ grp.key === 'pre' ? 'Not here yet' : 'Waiting' }}</span></ng-template>
+                  </ng-container>
                 </td>
                 <td class="acts">
                   <button type="button" class="pill-btn primary" *ngIf="!readOnly && (!e.attendedAt && grp.key !== 'pre')" (click)="letIn(e)" [disabled]="busy || doorClosed">Let in</button>
-                  <button type="button" class="pill-btn" *ngIf="!readOnly && (!e.attendedAt)" (click)="remove(e)" [disabled]="busy">Remove</button>
+                  <button type="button" class="pill-btn" *ngIf="!readOnly && (!e.attendedAt)" (click)="remove(e)" [disabled]="busy || offline || $any(e).pending">Remove</button>
                 </td>
               </tr>
             </tbody>

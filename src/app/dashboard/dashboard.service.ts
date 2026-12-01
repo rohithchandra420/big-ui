@@ -1,9 +1,13 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { Cached, OfflineCacheService } from '../core/offline/offline-cache.service';
 import { environment } from 'src/environments/environment.development';
 
 // Festival Dashboard (big-ui 1.46.0). One call per view; the server builds
 // every section in parallel.
+// PWA Phase 3 (P3-2): each view is saved per user + event; the saved copy
+// shows first, then the live one (OfflineCacheService copyFirst).
 
 export interface Attention { kind: string; level: 'bad' | 'warn' | 'info'; count: number; text: string; link: string; }
 export interface NamedCount { name: string; count: number; }
@@ -56,13 +60,15 @@ export interface DashboardMine {
 export class DashboardService {
   private url = environment.URL;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private cache: OfflineCacheService) {}
 
-  overview(eventId: string) {
-    return this.http.get<DashboardOverview>(`${this.url}/dashboard/overview`, { params: { event: eventId } });
+  overview(eventId: string): Observable<Cached<DashboardOverview>> {
+    return this.cache.cachedGet(`dashboard:overview:${eventId}`,
+      this.http.get<DashboardOverview>(`${this.url}/dashboard/overview`, { params: { event: eventId } }), { copyFirst: true });
   }
 
-  mine(eventId: string) {
-    return this.http.get<DashboardMine>(`${this.url}/dashboard/me`, { params: { event: eventId } });
+  mine(eventId: string): Observable<Cached<DashboardMine>> {
+    return this.cache.cachedGet(`dashboard:mine:${eventId}`,
+      this.http.get<DashboardMine>(`${this.url}/dashboard/me`, { params: { event: eventId } }), { copyFirst: true });
   }
 }

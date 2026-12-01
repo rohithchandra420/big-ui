@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
+import { AttendanceSyncService } from './core/offline/attendance-sync.service';
 import { AuthService } from './core/auth.service';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Subscription, combineLatest } from 'rxjs';
@@ -28,7 +29,9 @@ export class AppComponent implements OnInit, OnDestroy {
     private breakpointObserver: BreakpointObserver,
     private eventService: EventService,
     // Navigation Tabs: created here so it hears the very first navigation (Back + last tab per section).
-    private navHistory: NavHistoryService
+    private navHistory: NavHistoryService,
+    // PWA Phase 3 (P3-5): created at start so offline attendance answers are never missed.
+    private attendanceSync: AttendanceSyncService
   ) {}
 
   /** Open sidebar automatically on desktop when authenticated; close on mobile/logged-out */

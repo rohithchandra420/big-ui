@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flushMicrot
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
+import { ConnectionService, ConnectionState } from '../../core/offline/connection.service';
+import { OfflineQueueService } from '../../core/offline/offline-queue.service';
+import { DeskList } from '../desk-offline';
 import { HospitalityDeskComponent } from './hospitality-desk.component';
 import { EventService } from '../../core/event.service';
 import { NotificationService } from '../../core/notification.service';
@@ -27,9 +30,18 @@ describe('HospitalityDeskComponent', () => {
   let bands: jasmine.SpyObj<StaffBandService>;
   let notify: jasmine.SpyObj<NotificationService>;
   let dialog: jasmine.SpyObj<MatDialog>;
+  let state$: BehaviorSubject<ConnectionState>;
+  let pending: any[];
+  let deskList: DeskList | null;
 
   beforeEach(async () => {
-    service = jasmine.createSpyObj('HospitalityService', ['getDesk', 'searchStaff', 'scan', 'decide', 'notifyFlaggedTls', 'close', 'servePass', 'walkIn', 'getDeskExpected']);
+    service = jasmine.createSpyObj('HospitalityService', ['getDesk', 'searchStaff', 'scan', 'decide', 'notifyFlaggedTls', 'close', 'servePass', 'walkIn', 'getDeskExpected', 'deskList', 'queueDesk', 'pendingDesk']);
+    // P3-4: the saved desk list (none unless a test sets one) and this phone's unsent actions.
+    deskList = null; pending = [];
+    service.deskList.and.callFake(() => of({ data: deskList as DeskList, asOf: new Date(), fromCache: false }));
+    service.pendingDesk.and.callFake(() => pending);
+    service.queueDesk.and.callFake((route: any, body: any) => { pending.push({ route, ...body, at: new Date() }); return Promise.resolve({} as any); });
+    state$ = new BehaviorSubject<ConnectionState>('online');
     service.getDesk.and.callFake(() => Promise.resolve(open()));
     service.getDeskExpected.and.returnValue(Promise.resolve({ meal: null, next: 'Closed for today' }));
     gate = jasmine.createSpyObj('GateFeedbackService', ['unlock', 'found', 'notFound', 'error']);
@@ -44,7 +56,9 @@ describe('HospitalityDeskComponent', () => {
         { provide: GateFeedbackService, useValue: gate },
         { provide: StaffBandService, useValue: bands = jasmine.createSpyObj('StaffBandService', ['get', 'link', 'replace', 'scan']) },
         { provide: MatDialog, useValue: dialog },
-        { provide: HospitalityService, useValue: service }
+        { provide: HospitalityService, useValue: service },
+        { provide: ConnectionService, useValue: { state$, get state() { return state$.value; } } },
+        { provide: OfflineQueueService, useValue: { pending$: new BehaviorSubject<any[]>([]), results$: new Subject() } }
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -375,4 +389,103 @@ describe('HospitalityDeskComponent', () => {
     expect(notify.openSucessSnackBar).toHaveBeenCalledWith('3 people reported to 2 Team Leads (a Task on their Billboard)');
     discardPeriodicTasks();
   }));
+
+  describe('offline desk (PWA Phase 3, P3-4)', () => {
+    const minutes = (m: number) => new Date(Date.now() + m * 60000).toISOString();
+    const staff = (id: string, name: string, extra: any = {}) => ({
+      _id: id, name, email: id + '@example.com', role: 'VOL', department: { _id: 'd1', name: 'Stage Crew' },
+      foodPreference: 'veg', avatarVersion: 0, qrVersion: 0, band: null, ...extra
+    });
+    const list = (): DeskList => ({
+      asOf: minutes(-10), event: 'e1',
+      staff: [staff('u1', 'Kavya Iyer', { band: 'BIG7:K1' }), staff('u2', 'Rohan Das'), staff('u3', 'Isha Paul'), staff('t1', 'Team Lead', { role: 'TL' })],
+      replaced: [{ code: 'BIG7:OLD', owner: 'Rohan Das' }],
+      meals: [{ meal: 'lunch', label: 'Lunch', date: '2026-12-01', start: minutes(-30), end: minutes(60), slot: 'morning',
+        counted: ['u1', 'u3'], ate: ['u3'],
+        guests: [{ passId: 'p1', label: 'One Meal', vegPlates: 2, nonVegPlates: 0, used: { veg: 0, nonVeg: 0 }, guest: { _id: 'g1', name: 'Bus Driver', note: '', phone: '' } }] }]
+    });
+    const goOffline = () => { state$.next('offline'); flushMicrotasks(); fixture.detectChanges(); };
+    const staffQr = (u: string, v = 0) => JSON.stringify({ t: 'staff', u, v, sig: 'x' });
+
+    beforeEach(() => { deskList = list(); });
+
+    it('builds the desk from the saved list, with the offline bar', fakeAsync(() => {
+      start(); goOffline();
+      expect(component.deskAsOf).toBeTruthy();
+      expect(component.desk?.open?.label).toBe('Lunch');
+      expect(component.desk?.open?.served).toBe(1);
+      expect(text()).toContain('Offline · desk list as of');
+      discardPeriodicTasks();
+    }));
+
+    it('a counted person is served at once and saved, with the QR so the server checks it', fakeAsync(() => {
+      start(); goOffline();
+      component.check({ qr: staffQr('u1') }); flushMicrotasks(); fixture.detectChanges();
+      expect(service.scan).not.toHaveBeenCalled();
+      expect(service.queueDesk).toHaveBeenCalledWith('scan', jasmine.objectContaining({ event: 'e1', user: 'u1', qr: staffQr('u1') }), jasmine.any(String));
+      expect(component.outcome?.result).toBe('served');
+      expect(text()).toContain('Saved · sends when online');
+      expect(component.desk?.open?.served).toBe(2);
+      discardPeriodicTasks();
+    }));
+
+    it('a wrist band is found on the list; a replaced band and an old QR are refused', fakeAsync(() => {
+      start(); goOffline();
+      component.check({ qr: 'BIG7:K1' }); flushMicrotasks();
+      expect(component.outcome?.result).toBe('served');
+      component.check({ qr: 'BIG7:OLD' }); flushMicrotasks();
+      expect(notify.openErrorSnackBar).toHaveBeenCalledWith(jasmine.stringContaining('replaced'));
+      component.check({ qr: staffQr('u3', 2) }); flushMicrotasks();
+      expect(notify.openErrorSnackBar).toHaveBeenCalledWith(jasmine.stringContaining('QR has been replaced'));
+      discardPeriodicTasks();
+    }));
+
+    it('not counted → flag; serve with a reason is saved', fakeAsync(() => {
+      start(); goOffline();
+      component.check({ user: 'u2' }); flushMicrotasks();
+      expect(component.outcome?.result).toBe('flag');
+      component.reason = 'Arrived late';
+      component.decide('serve'); flushMicrotasks();
+      expect(service.decide).not.toHaveBeenCalled();
+      expect(service.queueDesk).toHaveBeenCalledWith('decide', jasmine.objectContaining({ user: 'u2', decision: 'serve', reason: 'Arrived late' }), jasmine.any(String));
+      discardPeriodicTasks();
+    }));
+
+    it('already ate → duplicate (also after a plate saved on this phone)', fakeAsync(() => {
+      start(); goOffline();
+      component.check({ user: 'u3' }); flushMicrotasks();
+      expect(component.outcome?.result).toBe('duplicate');
+      component.check({ qr: staffQr('u1') }); flushMicrotasks();
+      component.check({ qr: staffQr('u1') }); flushMicrotasks();
+      expect(component.outcome?.result).toBe('duplicate');
+      discardPeriodicTasks();
+    }));
+
+    it('a Meal Pass: plates saved, the card counts them', fakeAsync(() => {
+      start(); goOffline();
+      component.check({ qr: JSON.stringify({ t: 'pass', p: 'p1', sig: 'x' }) }); flushMicrotasks();
+      expect(component.guest?.left.veg).toBe(2);
+      component.gVeg = 2;
+      component.serveGuest(); flushMicrotasks();
+      expect(service.queueDesk).toHaveBeenCalledWith('serve-pass', jasmine.objectContaining({ pass: 'p1', veg: 2, nonVeg: 0 }), jasmine.any(String));
+      expect(component.guest?.left.veg).toBe(0);
+      discardPeriodicTasks();
+    }));
+
+    it('no desk list on this phone: "not available offline yet"', fakeAsync(() => {
+      deskList = null;
+      start(); goOffline();
+      expect(component.loadError).toContain('not available offline yet');
+      discardPeriodicTasks();
+    }));
+
+    it('online but no answer: decides on this phone and saves it', fakeAsync(() => {
+      service.scan.and.rejectWith({ status: 0 });
+      start();
+      component.check({ qr: staffQr('u1') }); flushMicrotasks();
+      expect(service.queueDesk).toHaveBeenCalled();
+      expect(component.saved).toBeTrue();
+      discardPeriodicTasks();
+    }));
+  });
 });
