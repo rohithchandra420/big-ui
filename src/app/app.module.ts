@@ -32,6 +32,7 @@ import { GuestGuard } from './core/guest-guard.service';
 import { ErrorPageComponent } from './error-page/error-page.component';
 import { AdminComponent } from './admin/admin.component';
 import { AuthInterceptorService } from './core/auth-interceptor.service';
+import { NetworkInterceptor } from './core/offline/network.interceptor';
 import { AlertComponent } from './alert/alert.component';
 import { NotificationService } from './core/notification.service';
 import { DashboardService } from './dashboard/dashboard.service';
@@ -86,6 +87,8 @@ import { CheckinEmailDialogComponent } from './box-office/email/checkin-email-di
 import { CustomEmailDialogComponent } from './box-office/email/custom-email-dialog/custom-email-dialog.component';
 import { EmailProgressComponent } from './box-office/email/email-progress/email-progress.component';
 import { PwaStatusComponent } from './shared/pwa-status/pwa-status.component';
+import { NetStatusComponent } from './shared/net-status/net-status.component';
+import { OfflineAsofComponent, OfflineNoneComponent } from './shared/offline-asof/offline-asof.component';
 import { SectionHeaderComponent } from './shared/section-header/section-header.component';
 import { SlidePanelComponent } from './shared/slide-panel/slide-panel.component';
 import { BackClosesDirective } from './shared/slide-panel/back-closes.directive';
@@ -204,6 +207,9 @@ LOAD_WASM().subscribe()
     EmailActionsComponent,
     EmailHistoryComponent,
     PwaStatusComponent,
+    NetStatusComponent,
+    OfflineAsofComponent,
+    OfflineNoneComponent,
     SectionHeaderComponent,
     SlidePanelComponent,
     BackClosesDirective,
@@ -299,6 +305,8 @@ LOAD_WASM().subscribe()
     DashboardService,
     AccomodationService,
     { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptorService, multi: true },
+    // PWA Phase 3: after auth — times requests (weak connection), one retry for a GET with no answer.
+    { provide: HTTP_INTERCEPTORS, useClass: NetworkInterceptor, multi: true },
     { provide: LOCALE_ID, useValue: 'en-US' },
     { provide: MOMENT, useValue: moment },
   ],

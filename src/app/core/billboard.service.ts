@@ -1,7 +1,8 @@
 import { Injectable, OnDestroy, Optional } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { SwPush } from '@angular/service-worker';
-import { BehaviorSubject, Subscription, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, Observable, Subscription, firstValueFrom } from 'rxjs';
+import { Cached, OfflineCacheService } from './offline/offline-cache.service';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 import { TaskStatus } from './task.service';
@@ -46,7 +47,8 @@ export class BillboardService implements OnDestroy {
   };
 
   // SwPush is optional, as in PushService (absent in unit tests / without the service worker).
-  constructor(private http: HttpClient, private auth: AuthService, @Optional() private swPush: SwPush | null) {
+  constructor(private http: HttpClient, private auth: AuthService, @Optional() private swPush: SwPush | null,
+              private cache: OfflineCacheService) {
     this.subs.add(this.auth.user.subscribe(user => {
       const id = user?._id || '';
       if (id === this.userId) return;
@@ -61,6 +63,14 @@ export class BillboardService implements OnDestroy {
   ngOnDestroy(): void {
     this.subs.unsubscribe();
     document.removeEventListener('visibilitychange', this.onVisible);
+  }
+
+  /**
+   * PWA Phase 3 (P3-2): the newest 100 notes, saved per user — the saved copy
+   * shows first, then the live one (works offline from the last copy).
+   */
+  latest(): Observable<Cached<BillboardPage>> {
+    return this.cache.cachedGet('billboard:latest', this.http.get<BillboardPage>(`${this.url}/billboard`), { copyFirst: true });
   }
 
   /** The newest 100 notes, or the 100 before `before` (a note id) for "Show older". */

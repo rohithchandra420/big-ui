@@ -1,7 +1,9 @@
 import { firstValueFrom } from 'rxjs';
 import type { VolProfile } from '../volunteers/volunteers.model';
 import { HttpClient } from "@angular/common/http";
-import { Injectable } from "@angular/core";
+import { Injectable, Injector } from "@angular/core";
+import { OfflineQueueService } from "./offline/offline-queue.service";
+import { ATTENDANCE_KIND } from "./offline/attendance-sync.service";
 import { environment } from "src/environments/environment.development";
 import { EventService } from './event.service';
 
@@ -204,7 +206,42 @@ export type MemberRole = 'VOL' | 'TL';
 export class DepartmentService {
 
   url = environment.URL;
-  constructor(private http: HttpClient, private eventService: EventService) {}
+  constructor(private http: HttpClient, private eventService: EventService, private injector: Injector) {}
+
+  // ── PWA Phase 3 (P3-5): attendance saved offline ──
+
+  /**
+   * Save the CHANGED ticks only (`entries` hold just those slots) to send when
+   * online; `offline: true` makes the server touch only the slots sent.
+   * `names` (userId → name) is kept for the overwrite prompt if another
+   * department marked a slot in the meantime.
+   */
+  queueAttendance(id: string, date: string, entries: { userId: string; [slot: string]: string | boolean }[],
+                  names: Record<string, string>, label: string) {
+    return this.injector.get(OfflineQueueService).enqueue({
+      kind: ATTENDANCE_KIND, label, method: 'POST', url: this.url + '/department/' + id + '/attendance',
+      body: { date, entries, overrides: [], ...this.withEvent(), offline: true, names }
+    });
+  }
+
+  /** Ticks saved on this phone and not sent yet, for one department and day, oldest first. */
+  pendingAttendance(id: string, date: string): { userId: string; slot: string; value: boolean }[] {
+    const out: { userId: string; slot: string; value: boolean }[] = [];
+    this.injector.get(OfflineQueueService).pending$.value
+      .filter(o => o.kind === ATTENDANCE_KIND && o.url.endsWith('/department/' + id + '/attendance') && (o.body as any)?.date === date)
+      .forEach(o => ((o.body as any).entries || []).forEach((e: any) =>
+        ['morning', 'afternoon', 'night'].forEach(slot => { if (typeof e[slot] === 'boolean') out.push({ userId: e.userId, slot, value: e[slot] }); })));
+    return out;
+  }
+
+  /** "Overwrite" after an offline save met another department's marks: only those slots. */
+  overwriteAttendance(id: string, date: string, conflicts: { userId: string; slot: string }[]) {
+    const byUser = new Map<string, Record<string, boolean>>();
+    conflicts.forEach(c => byUser.set(c.userId, { ...(byUser.get(c.userId) || {}), [c.slot]: true }));
+    const entries = [...byUser].map(([userId, slots]) => ({ userId, ...slots }));
+    return this.http.post<MarkAttendanceResponse>(this.url + '/department/' + id + '/attendance',
+      { date, entries, overrides: conflicts, ...this.withEvent(), offline: true });
+  }
 
   /** Staff list (R2): every My Department call carries the sidebar event, so lists and marks cover only its staff. */
   private withEvent(params: { [key: string]: string } = {}): { [key: string]: string } {

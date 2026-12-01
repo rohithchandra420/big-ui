@@ -1,33 +1,83 @@
-<div class="pwa-stack" [class.below-topbar]="belowTopbar" aria-live="polite">
+<div class="pwa-stack" aria-live="polite">
 
-  <div class="pwa-note pwa-offline" *ngIf="!(pwa.online$ | async)" role="status">
-    <span class="pwa-dot"></span>
-    <span class="pwa-text"><b>Offline.</b> Showing what's already loaded — changes need a connection.</span>
-  </div>
+  <ng-container *ngIf="{ state: connection.state$ | async, pending: queue.pending$ | async, failed: queue.failed$ | async, sending: queue.sending$ | async, closed: notices.closed$ | async } as c">
 
-  <div class="pwa-note" *ngIf="pwa.updateReady$ | async" role="status">
+    <!-- 🔴 Offline (PWA Phase 3: says what happens to changes saved here) -->
+    <div class="pwa-note pwa-offline" *ngIf="c.state === 'offline' && !c.closed?.offline" role="status">
+      <mat-icon class="pwa-ic">cloud_off</mat-icon>
+      <span class="pwa-text" *ngIf="!c.pending?.length"><b>Offline.</b> Showing what's already loaded. Changes you save here are sent when you're back online.</span>
+      <span class="pwa-text" *ngIf="c.pending?.length"><b>Offline.</b> {{ changes(c.pending!.length) }} saved on this phone — sent when you're back online.</span>
+      <button type="button" class="pwa-x" (click)="notices.close('offline')" aria-label="Close" title="Close"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <!-- 🟡 Slow connection -->
+    <div class="pwa-note pwa-weak" *ngIf="c.state === 'weak' && !c.closed?.weak" role="status">
+      <span class="pwa-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="pwa-text"><b>Slow connection.</b> Things may take longer — we retry for you.</span>
+      <button type="button" class="pwa-x" (click)="notices.close('weak')" aria-label="Close" title="Close"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <!-- Changes waiting to send (hidden offline: the Offline note gives the count) -->
+    <div class="pwa-note pwa-pending" *ngIf="c.state !== 'offline' && c.pending?.length && !c.closed?.pending" role="status">
+      <ng-container *ngIf="!c.sending">
+        <span class="pwa-count">{{ c.pending!.length }}</span>
+        <span class="pwa-text"><b>{{ changes(c.pending!.length) }} waiting to send.</b><small>Oldest saved {{ c.pending![0].createdAt | date:'HH:mm' }}</small></span>
+        <button type="button" class="btn-cta pwa-btn" (click)="sendNow()">Send now</button>
+      </ng-container>
+      <ng-container *ngIf="c.sending">
+        <span class="pwa-spin" aria-hidden="true"></span>
+        <span class="pwa-text"><b>Sending {{ changes(c.pending!.length) }}…</b></span>
+      </ng-container>
+      <button type="button" class="pwa-x" (click)="notices.close('pending')" aria-label="Close" title="Close"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <!-- Couldn't send: the server refused these -->
+    <div class="pwa-note pwa-failed" *ngIf="c.failed?.length && !c.closed?.failed" role="alert">
+      <div class="pwa-failed-head">
+        <mat-icon class="pwa-ic">error</mat-icon>
+        <span class="pwa-text"><b>{{ changes(c.failed!.length) }} couldn't be sent</b></span>
+        <button type="button" class="pwa-x" (click)="notices.close('failed')" aria-label="Close" title="Close"><mat-icon>close</mat-icon></button>
+      </div>
+      <ul class="pwa-fail-list">
+        <li *ngFor="let f of shownFailed(c.failed!); trackBy: trackOp">
+          <div class="pwa-fail-what">
+            <b>{{ f.label }}</b>
+            <span>{{ f.error }}</span>
+            <em>Saved {{ f.createdAt | date:'HH:mm' }}</em>
+          </div>
+          <button type="button" class="pwa-ghost" (click)="dismissFailed(f.opId)">Dismiss</button>
+        </li>
+      </ul>
+      <button type="button" class="pwa-link" *ngIf="c.failed!.length > FAILED_COLLAPSED && !showAllFailed"
+              (click)="showAllFailed = true">Show all {{ c.failed!.length }}</button>
+    </div>
+
+  </ng-container>
+
+  <div class="pwa-note" *ngIf="(pwa.updateReady$ | async) && !updateClosed" role="status">
     <span class="pwa-text"><b>New version available.</b> Reload to get the latest BiG.</span>
     <button type="button" class="btn-cta pwa-btn" (click)="pwa.reload()">Reload</button>
+    <button type="button" class="pwa-x" (click)="updateClosed = true" aria-label="Close" title="Close"><mat-icon>close</mat-icon></button>
   </div>
 
   <div class="pwa-note" *ngIf="pwa.canInstall$ | async">
     <img class="pwa-icon" src="assets/icons/icon-192.png" alt="">
     <span class="pwa-text"><b>Install BiG</b> on this device for a home-screen icon and quicker start.</span>
     <button type="button" class="btn-cta pwa-btn" (click)="pwa.install()">Install</button>
-    <button type="button" class="pwa-close" (click)="pwa.dismissInstall()" aria-label="Don't show again" title="Don't show again">✕</button>
+    <button type="button" class="pwa-x" (click)="pwa.dismissInstall()" aria-label="Don't show again" title="Don't show again"><mat-icon>close</mat-icon></button>
   </div>
 
   <div class="pwa-note" *ngIf="showPushPrompt$ | async">
     <img class="pwa-icon" src="assets/icons/icon-192.png" alt="">
     <span class="pwa-text"><b>Get BiG notifications</b> on this device — announcements and email updates. Change them any time in My Profile.</span>
     <button type="button" class="btn-cta pwa-btn" (click)="turnOnPush()" [disabled]="pushBusy">Turn on</button>
-    <button type="button" class="pwa-close" (click)="dismissPushPrompt()" aria-label="Don't show again" title="Don't show again">✕</button>
+    <button type="button" class="pwa-x" (click)="dismissPushPrompt()" aria-label="Don't show again" title="Don't show again"><mat-icon>close</mat-icon></button>
   </div>
 
   <div class="pwa-note" *ngIf="pwa.showIosHint$ | async">
     <img class="pwa-icon" src="assets/icons/icon-192.png" alt="">
     <span class="pwa-text"><b>Install BiG:</b> tap <b>Share</b> <span class="pwa-share" aria-hidden="true">⬆︎</span> then <b>Add to Home Screen</b>.</span>
-    <button type="button" class="pwa-close" (click)="pwa.dismissIosHint()" aria-label="Don't show again" title="Don't show again">✕</button>
+    <button type="button" class="pwa-x" (click)="pwa.dismissIosHint()" aria-label="Don't show again" title="Don't show again"><mat-icon>close</mat-icon></button>
   </div>
 
 </div>

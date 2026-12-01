@@ -1,6 +1,8 @@
 import { HttpClient } from "@angular/common/http";
 import { Injectable } from "@angular/core";
-import { BehaviorSubject } from "rxjs";
+import { BehaviorSubject, filter } from "rxjs";
+import { EVENT_COPY_PREFIXES, OfflineCacheService } from "./offline/offline-cache.service";
+import { ConnectionService } from "./offline/connection.service";
 import { environment } from "src/environments/environment.development";
 import { EventItem, EventDetail, PassType, PassTypeCategory } from "../models/event.model";
 import { AuthService } from "./auth.service";
@@ -43,8 +45,11 @@ export class EventService {
   // persisted active-event id moments before autoLogin() restored the real
   // user. Only treat null as a real logout once we've actually seen a user.
   private sawUser = false;
+  /** The current list came from the saved copy (offline). */
+  private eventsFromCopy = false;
 
-  constructor(private http: HttpClient, private authService: AuthService) {
+  constructor(private http: HttpClient, private authService: AuthService,
+              private cache: OfflineCacheService, connection: ConnectionService) {
     this.authService.currentUser$.subscribe(user => {
       if (user) {
         this.sawUser = true;
@@ -52,6 +57,9 @@ export class EventService {
       } else if (this.sawUser) {
         this.clearActiveEvent();
       }
+    });
+    connection.state$.pipe(filter(s => s === 'online')).subscribe(() => {
+      if (this.eventsFromCopy && this.authService.user?.value) this.loadEvents();
     });
   }
 
@@ -66,8 +74,13 @@ export class EventService {
   // dead reference, and clears the stored id if there's nothing to fall
   // back to.
   loadEvents() {
-    this.http.get<EventItem[]>(this.url + '/admin/events').subscribe({
-      next: (events) => {
+    // PWA Phase 3 (P3-2): saved per user, so offline the app still knows the
+    // active event; a list read from the saved copy is refreshed once back online.
+    this.cache.cachedGet('events', this.http.get<EventItem[]>(this.url + '/admin/events')).subscribe({
+      next: ({ data: events, fromCache }) => {
+        this.eventsFromCopy = fromCache;
+        // P3-3: per-event offline copies (Workshop door list) go 3 days after the event.
+        if (!fromCache) this.cache.expireEventCopies?.(events, EVENT_COPY_PREFIXES).catch(() => undefined);
         this.events.next(events);
         this.eventsLoaded.next(true);
 

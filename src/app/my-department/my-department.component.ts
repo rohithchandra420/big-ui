@@ -1,5 +1,10 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription, distinctUntilChanged, map, tap } from 'rxjs';
+import { Cached, OfflineCacheService, isOfflineNoCopy } from '../core/offline/offline-cache.service';
+import { ConnectionService } from '../core/offline/connection.service';
+import { AsOfMode, asOfMode } from '../shared/offline-asof/offline-asof.component';
+import { AttendanceConflictSet, AttendanceSyncService } from '../core/offline/attendance-sync.service';
+import { OfflineQueueService } from '../core/offline/offline-queue.service';
 import { AuthService } from '../core/auth.service';
 import { NotificationService } from '../core/notification.service';
 import {
@@ -144,8 +149,106 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
     private notificationService: NotificationService,
     private confirmationService: ConfirmationService,
     private eventService: EventService,
-    private taskService: TaskService
+    private taskService: TaskService,
+    private cache: OfflineCacheService,
+    private connection: ConnectionService,
+    private attendanceSync: AttendanceSyncService,
+    private queue: OfflineQueueService
   ) {}
+
+  // ── PWA Phase 3 (P3-5): attendance saved offline ──
+  /** "userId:slot" ticks saved on this phone and not sent yet (this department and day). */
+  pendingCells = new Set<string>();
+  private prompting = false;
+
+  isPending(entry: AttendanceRosterEntry, slot: Slot): boolean { return this.pendingCells.has(entry.userId + ':' + slot); }
+
+  /** Ticks saved offline are shown on the roster (and count as saved) until sent. */
+  private applyPendingTicks() {
+    this.pendingCells = new Set();
+    if (!this.selectedDeptId || this.isAllView) return;
+    for (const t of this.departmentService.pendingAttendance(this.selectedDeptId, this.selectedDate)) {
+      const row = this.roster.find(r => r.userId === t.userId);
+      if (!row) continue;
+      (row as any)[t.slot] = t.value;
+      const was = this.saved.get(t.userId) || { morning: row.morning, afternoon: row.afternoon, night: row.night };
+      this.saved.set(t.userId, { ...was, [t.slot]: t.value } as Record<Slot, boolean>);
+      this.pendingCells.add(t.userId + ':' + t.slot);
+    }
+  }
+
+  /** Offline Save: only the ticks changed since the last save, kept on this phone. */
+  private async saveOffline() {
+    const entries: { userId: string; [slot: string]: string | boolean }[] = [];
+    const names: Record<string, string> = {};
+    this.roster.forEach(r => {
+      const was = this.saved.get(r.userId);
+      const changed: Record<string, boolean> = {};
+      (['morning', 'afternoon', 'night'] as Slot[]).forEach(sl => { if (!was || was[sl] !== r[sl]) changed[sl] = r[sl]; });
+      if (Object.keys(changed).length) { entries.push({ userId: r.userId, ...changed }); names[r.userId] = r.name; }
+    });
+    if (!entries.length) return;
+    this.saving = true;
+    try {
+      await this.departmentService.queueAttendance(this.selectedDeptId, this.selectedDate, entries, names,
+        `Attendance: ${this.deptInfo?.name || 'Department'} · ${this.selectedDate}`);
+      this.applyPendingTicks();
+      this.notificationService.openSucessSnackBar('Saved on this phone — sends when you are back online');
+    } catch {
+      this.notificationService.openErrorSnackBar('Could not save on this phone. Try again when online.');
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  /** After an offline save met another department's marks: the usual Overwrite prompt (online only). */
+  private promptConflicts(items: AttendanceConflictSet[]) {
+    if (this.prompting || !items.length || this.connection.state === 'offline') return;
+    const set = items[0];
+    this.prompting = true;
+    const summary = set.conflicts.map(c => `${set.names[c.userId] || 'This person'} — ${c.slot} (already marked by ${c.existingDepartment?.name || 'another department'})`).join('\n');
+    this.confirmationService.confirm({
+      title: 'Overwrite attendance',
+      message: `Saved while offline for ${set.date}. Already marked elsewhere:\n\n${summary}\n\nOverwrite with this department's marking?`,
+      confirmText: 'Overwrite',
+      danger: true,
+    }).subscribe(ok => {
+      const done = () => { this.attendanceSync.remove(set.id); this.prompting = false; if (set.deptId === this.selectedDeptId && set.date === this.selectedDate) this.loadRoster(); };
+      if (!ok) { this.notificationService.openErrorSnackBar('Conflicting slot(s) left unchanged'); done(); return; }
+      this.departmentService.overwriteAttendance(set.deptId, set.date, set.conflicts).subscribe({
+        next: () => { this.notificationService.openSucessSnackBar('Attendance saved'); done(); },
+        error: () => { this.prompting = false; this.notificationService.openErrorSnackBar('Error saving attendance'); }
+      });
+    });
+  }
+
+  // PWA Phase 3 (P3-2): every view is saved per user + event + department /
+  // date. Online it always waits for live data (people mark attendance from
+  // what they see); with no answer it shows the saved copy, labelled.
+  asof: AsOfMode | null = null;
+  asOfTime: Date | null = null;
+  offlineNoCopy = false;
+  private connSub?: Subscription;
+  private connSub2?: Subscription;
+  private connSub3?: Subscription;
+
+  private withCopy<T>(key: string, request$: Observable<T>): Observable<T> {
+    const ev = this.eventService.currentActiveEvent?._id || '';
+    return this.cache.cachedGet(`mydept:${ev}:${key}`, request$).pipe(
+      tap((c: Cached<T>) => {
+        this.offlineNoCopy = false;
+        this.asof = asOfMode(c, this.connection.state === 'offline');
+        this.asOfTime = c.fromCache ? c.asOf : null;
+      }),
+      map(c => c.data)
+    );
+  }
+
+  /** Offline with nothing saved → the "not available offline yet" panel; else the page's own message. */
+  private loadFailed(err: unknown, message: string): void {
+    if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
+    this.notificationService.openErrorSnackBar(message);
+  }
 
   /** Staff list (R2): lists and marks cover only the sidebar event's staff. */
   get staffEvent() { return this.eventService.currentActiveEvent; }
@@ -164,16 +267,30 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
       if (this.eventId !== null && id !== this.eventId && this.selectedDeptId) this.onDeptChange();
       this.eventId = id;
     });
+    // P3-5: ask about slots another department marked before an offline save arrived.
+    this.connSub2 = this.attendanceSync.items$.subscribe(items => this.promptConflicts(items));
+    this.connSub3 = this.queue.pending$.subscribe(() => { if (this.roster.length) this.applyPendingTicks(); });
+    // Back online after a saved copy: reload what is open.
+    this.connSub = this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (state === 'offline') { if (this.departments.length) this.asof = 'offline'; return; }
+      if (this.asof === 'offline' || this.offlineNoCopy) {
+        this.asof = null;
+        if (this.departments.length) this.onDeptChange(); else this.loadDepartments();
+      }
+    });
   }
 
   ngOnDestroy() {
     this.userSub?.unsubscribe();
     this.eventSub?.unsubscribe();
+    this.connSub?.unsubscribe();
+    this.connSub2?.unsubscribe();
+    this.connSub3?.unsubscribe();
   }
 
   loadDepartments() {
     this.loadingDepts = true;
-    this.departmentService.getMyDepartments().subscribe({
+    this.withCopy('depts', this.departmentService.getMyDepartments()).subscribe({
       next: (depts) => {
         this.departments = depts;
         this.loadingDepts = false;
@@ -186,9 +303,9 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
         }
         this.onDeptChange();
       },
-      error: () => {
+      error: (err) => {
         this.loadingDepts = false;
-        this.notificationService.openErrorSnackBar('Error loading departments');
+        this.loadFailed(err, 'Error loading departments');
       }
     });
   }
@@ -253,11 +370,11 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
 
   loadDeptInfo() {
     this.loadingInfo = true;
-    this.departmentService.getDepartmentDetail(this.selectedDeptId).subscribe({
+    this.withCopy('info:' + this.selectedDeptId, this.departmentService.getDepartmentDetail(this.selectedDeptId)).subscribe({
       next: (info) => { this.deptInfo = info; this.loadingInfo = false; },
-      error: () => {
+      error: (err) => {
         this.loadingInfo = false;
-        this.notificationService.openErrorSnackBar('Error loading department details');
+        this.loadFailed(err, 'Error loading department details');
       }
     });
   }
@@ -280,15 +397,16 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
   loadRoster() {
     if (!this.selectedDeptId || this.isAllView) return;
     this.loadingRoster = true;
-    this.departmentService.getAttendance(this.selectedDeptId, this.selectedDate).subscribe({
+    this.withCopy('att:' + this.selectedDeptId + ':' + this.selectedDate, this.departmentService.getAttendance(this.selectedDeptId, this.selectedDate)).subscribe({
       next: (grid) => {
         this.roster = grid.roster;
         this.saved = new Map(grid.roster.map(r => [r.userId, { morning: r.morning, afternoon: r.afternoon, night: r.night }]));
+        this.applyPendingTicks();
         this.loadingRoster = false;
       },
-      error: () => {
+      error: (err) => {
         this.loadingRoster = false;
-        this.notificationService.openErrorSnackBar('Error loading attendance');
+        this.loadFailed(err, 'Error loading attendance');
       }
     });
   }
@@ -438,6 +556,7 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
 
   saveAttendance(overrides: { userId: string; slot: string }[] = []) {
     if (!this.canMark || !this.selectedDeptId) return;
+    if (this.connection.state === 'offline') { this.saveOffline(); return; }
     this.saving = true;
     const entries = this.roster.map(r => ({
       userId: r.userId, morning: r.morning, afternoon: r.afternoon, night: r.night
@@ -476,8 +595,10 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
         this.notificationService.openSucessSnackBar('Attendance saved');
         this.loadRoster();
       },
-      error: () => {
+      error: (err: any) => {
         this.saving = false;
+        // No answer: keep the changed ticks on this phone (P3-5).
+        if (!err?.status) { this.saveOffline(); return; }
         this.notificationService.openErrorSnackBar('Error saving attendance');
       }
     });
@@ -486,11 +607,11 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
   loadReport() {
     if (!this.selectedDeptId || this.isAllView) return;
     this.loadingReport = true;
-    this.departmentService.getAttendanceReport(this.selectedDeptId, this.reportFrom, this.reportTo).subscribe({
+    this.withCopy('report:' + this.selectedDeptId + ':' + this.reportFrom + ':' + this.reportTo, this.departmentService.getAttendanceReport(this.selectedDeptId, this.reportFrom, this.reportTo)).subscribe({
       next: (report) => { this.reportRows = report.volunteers; this.loadingReport = false; },
-      error: () => {
+      error: (err) => {
         this.loadingReport = false;
-        this.notificationService.openErrorSnackBar('Error loading attendance report');
+        this.loadFailed(err, 'Error loading attendance report');
       }
     });
   }
@@ -512,11 +633,11 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
 
   loadSummary() {
     this.loadingSummary = true;
-    this.departmentService.getSummary(this.summaryDate).subscribe({
+    this.withCopy('summary:' + this.summaryDate, this.departmentService.getSummary(this.summaryDate)).subscribe({
       next: (res) => { this.summaryRows = res.departments; this.loadingSummary = false; },
-      error: () => {
+      error: (err) => {
         this.loadingSummary = false;
-        this.notificationService.openErrorSnackBar('Error loading summary');
+        this.loadFailed(err, 'Error loading summary');
       }
     });
   }
@@ -525,15 +646,15 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
   // across every department, from earliest known activity through today.
   loadUsersMatrix() {
     this.loadingUsersMatrix = true;
-    this.departmentService.getUsersMatrix().subscribe({
+    this.withCopy('users-matrix', this.departmentService.getUsersMatrix()).subscribe({
       next: (matrix) => {
         this.usersMatrix = matrix;
         this.loadingUsersMatrix = false;
         this.scrollToEnd(() => this.usersMatrixScrollRef);
       },
-      error: () => {
+      error: (err) => {
         this.loadingUsersMatrix = false;
-        this.notificationService.openErrorSnackBar('Error loading user attendance history');
+        this.loadFailed(err, 'Error loading user attendance history');
       }
     });
   }
@@ -542,15 +663,15 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
   // attendance-tracked member's date of joining (across all departments) through today.
   loadAllMatrix() {
     this.loadingAllMatrix = true;
-    this.departmentService.getSummaryMatrix().subscribe({
+    this.withCopy('all-matrix', this.departmentService.getSummaryMatrix()).subscribe({
       next: (matrix) => {
         this.allMatrix = matrix;
         this.loadingAllMatrix = false;
         this.scrollToEnd(() => this.allMatrixScrollRef);
       },
-      error: () => {
+      error: (err) => {
         this.loadingAllMatrix = false;
-        this.notificationService.openErrorSnackBar('Error loading attendance calendar');
+        this.loadFailed(err, 'Error loading attendance calendar');
       }
     });
   }
@@ -560,15 +681,15 @@ export class MyDepartmentComponent implements OnInit, OnDestroy {
   loadMatrix() {
     if (!this.selectedDeptId || this.isAllView) return;
     this.loadingMatrix = true;
-    this.departmentService.getAttendanceMatrix(this.selectedDeptId).subscribe({
+    this.withCopy('matrix:' + this.selectedDeptId, this.departmentService.getAttendanceMatrix(this.selectedDeptId)).subscribe({
       next: (matrix) => {
         this.matrix = matrix;
         this.loadingMatrix = false;
         this.scrollToEnd(() => this.deptMatrixScrollRef);
       },
-      error: () => {
+      error: (err) => {
         this.loadingMatrix = false;
-        this.notificationService.openErrorSnackBar('Error loading attendance calendar');
+        this.loadFailed(err, 'Error loading attendance calendar');
       }
     });
   }

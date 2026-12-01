@@ -3,7 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { BehaviorSubject, Subject, from, map, of } from 'rxjs';
+import { ConnectionService, ConnectionState } from '../../core/offline/connection.service';
+import { OfflineQueueService } from '../../core/offline/offline-queue.service';
+import { DoorList } from '../door-offline';
 import { SessionListsComponent } from './session-lists.component';
 import { WorkshopService } from '../workshop.service';
 import { NotificationService } from '../../core/notification.service';
@@ -36,10 +39,21 @@ describe('SessionListsComponent', () => {
   let gate: jasmine.SpyObj<GateFeedbackService>;
   let dialog: jasmine.SpyObj<MatDialog>;
   let notify: jasmine.SpyObj<NotificationService>;
+  let state$: BehaviorSubject<ConnectionState>;
+  let pending$: BehaviorSubject<any[]>;
+  let doorList: DoorList | null;
 
   beforeEach(async () => {
-    service = jasmine.createSpyObj('WorkshopService', ['getLists', 'searchPasses', 'addToList', 'removeFromList', 'door', 'letIn']);
+    service = jasmine.createSpyObj('WorkshopService', ['getLists', 'searchPasses', 'addToList', 'removeFromList', 'door', 'letIn', 'getListsSaved', 'doorList', 'queueDoor', 'pendingDoor']);
     service.getLists.and.callFake(() => Promise.resolve(lists()));
+    // P3-3: the page reads the saved-copy layer; here it passes the live lists through.
+    service.getListsSaved.and.callFake((id: string) => from(service.getLists(id)).pipe(map(data => ({ data, asOf: new Date(), fromCache: false }))));
+    doorList = null;
+    service.doorList.and.callFake(() => of({ data: doorList as DoorList, asOf: new Date(), fromCache: false }));
+    service.pendingDoor.and.returnValue([]);
+    service.queueDoor.and.resolveTo({} as any);
+    state$ = new BehaviorSubject<ConnectionState>('online');
+    pending$ = new BehaviorSubject<any[]>([]);
     gate = jasmine.createSpyObj('GateFeedbackService', ['unlock', 'found', 'notFound', 'error']);
     dialog = jasmine.createSpyObj('MatDialog', ['open']);
     notify = jasmine.createSpyObj('NotificationService', ['openSucessSnackBar', 'openErrorSnackBar']);
@@ -51,7 +65,9 @@ describe('SessionListsComponent', () => {
         { provide: WorkshopService, useValue: service },
         { provide: MatDialog, useValue: dialog },
         { provide: NotificationService, useValue: notify },
-        { provide: GateFeedbackService, useValue: gate }
+        { provide: GateFeedbackService, useValue: gate },
+        { provide: ConnectionService, useValue: { state$, get state() { return state$.value; } } },
+        { provide: OfflineQueueService, useValue: { pending$, results$: new Subject() } }
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -211,4 +227,113 @@ describe('SessionListsComponent', () => {
     expect(el().textContent).toContain('Pre-registration is closed for this session');
     expect((el().querySelector('.sl-scan') as HTMLButtonElement).disabled).toBeTrue();
   }));
+
+  describe('offline door (PWA Phase 3, P3-3)', () => {
+    const minutes = (m: number) => new Date(Date.now() + m * 60000).toISOString();
+    // Entry open since 10 min ago, cut-off in 45 min.
+    const running = () => lists({
+      session: { ...lists().session, start: minutes(60), end: minutes(120), regClosesAt: minutes(-10), cutoffAt: minutes(45) } as any,
+      registrationOpen: false
+    });
+    const fullList = (): DoorList => ({
+      asOf: new Date().toISOString(),
+      passes: [
+        { _id: 'pe1', name: 'Asha Rao', email: 'asha@example.com', phone: '91', bookingId: 'BK1', orderId: 1, isAdmitted: true, band: 'BIG7:pe1' },
+        { _id: 'pe2', name: 'Ben Ito', email: 'ben@example.com', phone: '92', bookingId: 'BK2', orderId: 2, isAdmitted: true, band: 'BIG7:pe2' },
+        { _id: 'p9', name: 'Chen Wu', email: 'chen@example.com', phone: '93', bookingId: 'BK9', orderId: 9, isAdmitted: true, band: 'BIG7:C9' },
+        { _id: 'p8', name: 'Dev Nair', email: 'dev@example.com', phone: '94', bookingId: 'BK8', orderId: 8, isAdmitted: true, band: 'BIG7:D8' }
+      ],
+      replaced: [{ code: 'BIG7:OLD', pass: 'p8', owner: 'Dev Nair', reason: 'lost band' }],
+      staff: ['BIG7:STAFF']
+    });
+    const goOffline = () => { state$.next('offline'); fixture.detectChanges(); };
+
+    beforeEach(() => {
+      service.getLists.and.callFake(() => Promise.resolve(running()));
+      doorList = fullList();
+    });
+
+    it('someone on the list is let in at once, saved with their pass to send later', fakeAsync(() => {
+      start(); component.setTab('door'); goOffline();
+      component.act({ raw: 'BIG7:pe1' }, 'door');
+      flushMicrotasks(); fixture.detectChanges();
+      expect(service.door).not.toHaveBeenCalled();
+      expect(service.queueDoor).toHaveBeenCalledWith('s1', { passId: 'pe1' }, jasmine.stringContaining('Asha Rao'));
+      expect(component.outcome?.title).toBe('Let in');
+      expect(component.outcome?.saved).toBeTrue();
+      expect(el().textContent).toContain('Saved · sends when online');
+    }));
+
+    it('a band not on any list becomes a walk-in; "Let in now" is saved together with the scan', fakeAsync(() => {
+      start(); goOffline();
+      component.act({ raw: 'https://wallet.example/pay?eventid=BIG7&tagid=C9' }, 'door');
+      flushMicrotasks();
+      expect(component.outcome?.title).toContain('walk-in');
+      const e = component.outcome!.letIn!;
+      component.letIn(e);
+      flushMicrotasks();
+      expect(service.queueDoor.calls.mostRecent().args[1]).toEqual({ passId: 'p9', letIn: true });
+    }));
+
+    it('a band this phone does not know: search by name instead', fakeAsync(() => {
+      start(); goOffline();
+      component.act({ raw: 'BIG7:NEW1' }, 'door');
+      flushMicrotasks();
+      expect(component.outcome?.title).toBe('Band not known on this phone');
+      expect(service.queueDoor).not.toHaveBeenCalled();
+    }));
+
+    it('a replaced band is flagged; after checking, continues with its owner', fakeAsync(() => {
+      start(); goOffline();
+      component.act({ raw: 'BIG7:OLD' }, 'door');
+      flushMicrotasks();
+      expect(component.outcome?.title).toBe('Replaced band');
+      component.continueFlagged();
+      flushMicrotasks();
+      expect(service.queueDoor.calls.mostRecent().args[1]).toEqual({ passId: 'p8', confirmReplaced: true });
+    }));
+
+    it('staff bands and people not admitted are refused on this phone too', fakeAsync(() => {
+      doorList!.passes[3].isAdmitted = false;
+      start(); goOffline();
+      component.act({ raw: 'BIG7:STAFF' }, 'door'); flushMicrotasks();
+      expect(component.outcome?.title).toBe('Staff band');
+      component.act({ passId: 'p8' }, 'door'); flushMicrotasks();
+      expect(component.outcome?.title).toBe('Not admitted at the gate');
+      expect(service.queueDoor).not.toHaveBeenCalled();
+    }));
+
+    it('search uses the door list saved on this phone', fakeAsync(() => {
+      start(); goOffline();
+      component.onSearch('chen');
+      tick(300); flushMicrotasks();
+      expect(service.searchPasses).not.toHaveBeenCalled();
+      expect(component.results.map(r => r.name)).toEqual(['Chen Wu']);
+    }));
+
+    it('saved actions not sent yet show on the lists, marked "not sent"', fakeAsync(() => {
+      service.pendingDoor.and.returnValue([{ body: { passId: 'p9' }, createdAt: new Date().toISOString() } as any]);
+      start();
+      expect(component.walkin.map(e => e.pass?.name)).toEqual(['Chen Wu']);
+      expect(component.counts?.walkin).toBe(1);
+      expect(el().textContent).toContain('not sent');
+    }));
+
+    it('no door list on this phone: "Door not available offline yet"', fakeAsync(() => {
+      doorList = null;
+      start(); goOffline();
+      component.act({ raw: 'BIG7:pe1' }, 'door');
+      flushMicrotasks();
+      expect(component.outcome?.title).toBe('Door not available offline yet');
+    }));
+
+    it('online but no answer: decides on this phone and saves it', fakeAsync(() => {
+      service.door.and.rejectWith({ status: 0 });
+      start();
+      component.act({ raw: 'BIG7:pe1' }, 'door');
+      flushMicrotasks();
+      expect(service.queueDoor).toHaveBeenCalled();
+      expect(component.outcome?.saved).toBeTrue();
+    }));
+  });
 });
