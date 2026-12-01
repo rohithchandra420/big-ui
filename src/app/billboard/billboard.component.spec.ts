@@ -1,7 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, from, map, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ConnectionService, ConnectionState } from '../core/offline/connection.service';
+import { OfflineAsofComponent, OfflineNoneComponent } from '../shared/offline-asof/offline-asof.component';
 import { BillboardComponent } from './billboard.component';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { BillboardNote, BillboardService } from '../core/billboard.service';
@@ -18,6 +21,7 @@ describe('BillboardComponent', () => {
   let billboard: any;
   let router: jasmine.SpyObj<Router>;
   let params$: BehaviorSubject<any>;
+  let state$: BehaviorSubject<ConnectionState>;
   const el = () => fixture.nativeElement as HTMLElement;
 
   const note = (id: string, extra: Partial<BillboardNote> = {}): BillboardNote => ({
@@ -37,14 +41,19 @@ describe('BillboardComponent', () => {
       markRead: jasmine.createSpy('markRead').and.resolveTo(),
       markAllRead: jasmine.createSpy('markAllRead').and.resolveTo()
     };
+    // P3-2: the page reads latest() (saved copy, then live); here it is the live list.
+    billboard.latest = jasmine.createSpy('latest').and.callFake(() =>
+      from(billboard.list() as Promise<any>).pipe(map(data => ({ data, asOf: new Date(), fromCache: false }))));
+    state$ = new BehaviorSubject<ConnectionState>('online');
     if (failList) billboard.list.and.rejectWith(new Error('offline'));
     router = jasmine.createSpyObj('Router', ['navigate']);
     TestBed.configureTestingModule({
-      declarations: [BillboardComponent, TaskPillStubComponent, TaskSheetStubComponent],
+      declarations: [BillboardComponent, TaskPillStubComponent, TaskSheetStubComponent, OfflineAsofComponent, OfflineNoneComponent],
       imports: [MatIconModule],
       providers: [
         { provide: BillboardService, useValue: billboard },
         { provide: Router, useValue: router },
+        { provide: ConnectionService, useValue: { state$, get state() { return state$.value; } } },
         { provide: ActivatedRoute, useValue: { queryParamMap: params$, get snapshot() { return { queryParamMap: params$.value }; } } }
       ]
     });
@@ -178,4 +187,41 @@ describe('BillboardComponent', () => {
     expect(component.audience(note('x', { roles: ['TL', 'VOL'], departments: ['Operations'] }))).toBe('Team Leads, Volunteers in Operations');
     expect(component.audience(note('x', { roles: [], departments: ['Box Office'] }))).toBe('Everyone in Box Office');
   }));
+
+  describe('offline (PWA Phase 3, P3-2)', () => {
+    it('shows the saved copy with the red bar', fakeAsync(() => {
+      setup();
+      state$.next('offline');
+      billboard.latest.and.returnValue(from([{ data: { notes: [note('n9')], hasMore: false }, asOf: new Date(), fromCache: true }]));
+      component.load(); settle();
+      expect(el().querySelector('.asof.offline')).toBeTruthy();
+      expect(el().textContent).toContain('Title n9');
+    }));
+
+    it('offline and never saved: "Not available offline yet", not an error', fakeAsync(() => {
+      setup();
+      billboard.latest.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, error: 'offline-no-copy' })));
+      component.notes = [];
+      component.load(); settle();
+      expect(el().textContent).toContain('Not available offline yet');
+      expect(el().querySelector('.alert-danger')).toBeNull();
+    }));
+
+    it('a note opened offline shows as read and is marked on the server once back online', fakeAsync(() => {
+      setup(); settle();
+      state$.next('offline'); settle();
+      component.openNote(component.notes[0]);
+      expect(component.notes[0].read).toBeTrue();
+      expect(billboard.markRead).not.toHaveBeenCalled();
+      state$.next('online'); settle();
+      expect(billboard.markRead).toHaveBeenCalledWith('n3');
+    }));
+
+    it('hides "Show older" while offline', fakeAsync(() => {
+      setup(); settle();
+      expect(el().querySelector('.bb-more')).toBeTruthy();
+      state$.next('offline'); settle();
+      expect(el().querySelector('.bb-more')).toBeNull();
+    }));
+  });
 });

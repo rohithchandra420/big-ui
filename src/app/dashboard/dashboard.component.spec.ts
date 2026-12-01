@@ -1,12 +1,20 @@
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, NEVER, of, throwError } from 'rxjs';
 
 import { DashboardComponent, istHours, money } from './dashboard.component';
 import { DashboardMine, DashboardOverview, DashboardService } from './dashboard.service';
 import { AuthService } from '../core/auth.service';
 import { EventService } from '../core/event.service';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Cached } from '../core/offline/offline-cache.service';
+import { ConnectionService, ConnectionState } from '../core/offline/connection.service';
+import { OfflineAsofComponent, OfflineNoneComponent } from '../shared/offline-asof/offline-asof.component';
+
+/** A live answer, as OfflineCacheService gives it (P3-2). */
+const live = <T>(data: T): Cached<T> => ({ data, asOf: new Date(), fromCache: false });
+const copyOf = <T>(data: T, extra: Partial<Cached<T>> = {}): Cached<T> => ({ data, asOf: new Date('2026-12-01T05:12:00Z'), fromCache: true, ...extra });
 
 const overview = (extra: Partial<DashboardOverview> = {}): DashboardOverview => ({
   event: { _id: 'e1', name: 'BiG 7.0', startDate: '2026-11-11T00:00:00.000Z', endDate: '2026-11-13T00:00:00.000Z' },
@@ -39,21 +47,24 @@ describe('DashboardComponent', () => {
   let api: jasmine.SpyObj<DashboardService>;
   let user$: BehaviorSubject<any>;
   let event$: BehaviorSubject<any>;
+  let state$: BehaviorSubject<ConnectionState>;
   const el = () => fixture.nativeElement as HTMLElement;
 
   const setup = (role: string | null, data: DashboardOverview = overview()) => {
     user$ = new BehaviorSubject(role ? { role, name: 'X' } : null);
     event$ = new BehaviorSubject({ _id: 'e1', name: 'BiG 7.0', status: 'active' });
     api = jasmine.createSpyObj('DashboardService', ['overview', 'mine']);
-    api.overview.and.returnValue(of(data));
-    api.mine.and.returnValue(of(mineData));
+    api.overview.and.returnValue(of(live(data)));
+    api.mine.and.returnValue(of(live(mineData)));
+    state$ = new BehaviorSubject<ConnectionState>('online');
     TestBed.configureTestingModule({
-      declarations: [DashboardComponent],
+      declarations: [DashboardComponent, OfflineAsofComponent, OfflineNoneComponent],
       imports: [MatIconModule, RouterTestingModule],
       providers: [
         { provide: DashboardService, useValue: api },
         { provide: AuthService, useValue: { user: user$, canUseMedical: (u: any) => ['DEV', 'DIR'].includes(u?.role) } },
-        { provide: EventService, useValue: { activeEvent: event$ } }
+        { provide: EventService, useValue: { activeEvent: event$ } },
+        { provide: ConnectionService, useValue: { state$, get state() { return state$.value; } } }
       ]
     });
     fixture = TestBed.createComponent(DashboardComponent);
@@ -134,6 +145,79 @@ describe('DashboardComponent', () => {
     expect(el().querySelector('.warn-banner')!.textContent).toContain('Could not load');
     fixture.destroy(); discardPeriodicTasks();
   }));
+
+  describe('offline / slow (PWA Phase 3, P3-2)', () => {
+    it('offline: shows the saved copy with the red bar and the time', fakeAsync(() => {
+      setup('ADMIN');
+      state$.next('offline');
+      api.overview.and.returnValue(of(copyOf(overview())));
+      fixture.componentInstance.load();
+      flush(); fixture.detectChanges();
+      expect(el().querySelector('.asof.offline')).toBeTruthy();
+      expect(el().querySelector('.d-upd')!.textContent).toContain('offline');
+      expect(el().textContent).toContain('1,491');
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+
+    it('slow: the saved copy shows while updating, then the live numbers replace it', fakeAsync(() => {
+      setup('ADMIN');
+      const c = fixture.componentInstance;
+      api.overview.and.returnValue(of(copyOf(overview(), { updating: true })));
+      c.load();
+      flush(); fixture.detectChanges();
+      expect(el().querySelector('.asof.updating')).toBeTruthy();
+      api.overview.and.returnValue(of(live(overview())));
+      c.load(true);
+      flush(); fixture.detectChanges();
+      expect(el().querySelector('.asof')).toBeNull();
+      expect(el().querySelector('.d-upd')!.textContent).toContain('Updated just now');
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+
+    it('a failed refresh keeps the numbers and says it couldn\'t update', fakeAsync(() => {
+      setup('ADMIN');
+      api.overview.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+      fixture.componentInstance.load(true);
+      flush(); fixture.detectChanges();
+      expect(el().querySelector('.warn-banner')).toBeNull();
+      expect(el().querySelector('.asof.failed')).toBeTruthy();
+      expect(el().textContent).toContain('1,491');
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+
+    it('offline and never saved: "Not available offline yet"', fakeAsync(() => {
+      setup('ADMIN');
+      api.overview.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, error: 'offline-no-copy' })));
+      event$.next({ _id: 'e9', name: 'Other', status: 'active' });
+      flush(); fixture.detectChanges();
+      expect(el().textContent).toContain('Not available offline yet');
+      expect(el().querySelector('.warn-banner')).toBeNull();
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+
+    it('first load with nothing saved shows placeholders, not "Loading…"', fakeAsync(() => {
+      setup('ADMIN');
+      api.overview.and.returnValue(NEVER);
+      event$.next({ _id: 'e3', name: 'Slow', status: 'active' });
+      fixture.detectChanges();
+      expect(el().querySelector('.d-sk')).toBeTruthy();
+      expect(el().textContent).not.toContain('Loading…');
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+
+    it('no refresh while offline; back online refreshes at once', fakeAsync(() => {
+      setup('ADMIN');
+      state$.next('offline'); fixture.detectChanges();
+      expect(el().querySelector('.asof.offline')).toBeTruthy();
+      api.overview.calls.reset();
+      fixture.componentInstance.onVisible();
+      expect(api.overview).not.toHaveBeenCalled();
+      state$.next('online');
+      flush(); fixture.detectChanges();
+      expect(api.overview).toHaveBeenCalledTimes(1);
+      fixture.destroy(); discardPeriodicTasks();
+    }));
+  });
 
   it('helpers: India time hours and money', () => {
     expect(istHours('2026-11-12T04:40:00Z')).toBeCloseTo(10 + 10 / 60);

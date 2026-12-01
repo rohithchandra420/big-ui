@@ -7,6 +7,9 @@
 </div>
 
 <div class="mydept-page">
+  <!-- PWA Phase 3 (P3-2): saved copy / never saved on this phone -->
+  <app-offline-asof [mode]="asof" [asOf]="asOfTime"></app-offline-asof>
+  <app-offline-none *ngIf="offlineNoCopy"></app-offline-none>
 
   <div class="dept-select-row" *ngIf="departments.length > 1">
     <label class="section-lbl">Department</label>
@@ -264,6 +267,7 @@
                     [disabled]="!canMark" (click)="toggleSlot(entry, c.slot)" [attr.aria-pressed]="entry[c.slot]"
                     [data-tooltip]="markTip(entry, c.slot)" [attr.aria-label]="markTip(entry, c.slot)">
               <mat-icon [class.ms-fill]="entry[c.slot]">{{ c.icon }}</mat-icon><span>{{ c.label }}</span>
+              <mat-icon class="myd-q" *ngIf="isPending(entry, c.slot)" aria-label="Not sent yet">schedule</mat-icon>
             </button>
           </span>
           <span class="myd-count" [class.full]="rowCount(entry) === 3" [class.zero]="rowCount(entry) === 0">{{ rowCount(entry) }}/3</span>
@@ -272,7 +276,7 @@
 
       <!-- Sticky save bar: how many slots changed since the last save -->
       <div class="myd-savebar" *ngIf="canMark && roster.length > 0" [class.dirty]="unsavedCount > 0">
-        <span>{{ unsavedCount ? unsavedCount + ' unsaved change' + (unsavedCount === 1 ? '' : 's') : 'All saved' }}</span>
+        <span>{{ unsavedCount ? unsavedCount + ' unsaved change' + (unsavedCount === 1 ? '' : 's') : pendingCells.size ? pendingCells.size + ' saved on this phone · sends when online' : 'All saved' }}</span>
         <button class="btn-brand" [disabled]="saving || !unsavedCount" (click)="saveAttendance()">
           {{ saving ? 'Saving…' : 'Save attendance' }}
         </button>

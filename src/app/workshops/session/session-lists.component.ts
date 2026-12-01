@@ -1,7 +1,13 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { Subject, Subscription, debounceTime, filter } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, firstValueFrom } from 'rxjs';
+import { ConnectionService } from '../../core/offline/connection.service';
+import { OfflineQueueService } from '../../core/offline/offline-queue.service';
+import { isOfflineNoCopy } from '../../core/offline/offline-cache.service';
+import { DOOR_KIND } from '../workshop.service';
+import { DoorList, applyPending, asEntryPass, decideDoor, resolveOffline, searchDoorList } from '../door-offline';
+import { EntryCounts } from '../workshops.model';
 import { NotificationService } from '../../core/notification.service';
 import { GateFeedbackService } from '../../core/gate-feedback.service';
 import { BandLookup } from '../../box-office/box-office.service';
@@ -11,7 +17,7 @@ import { DoorAnswer, EntryPass, PersonRef, SessionLists, WorkshopEntry, passBook
 import { SortGetter, TableSort } from '../../shared/table-sort/table-sort';
 
 type EntrySortKey = 'pos' | 'name' | 'order' | 'status';
-import { effectiveCutoff, effectiveRegCloses, localTime } from '../planner.utils';
+import { doorIsOpen, effectiveCutoff, effectiveRegCloses, localTime } from '../planner.utils';
 
 type Tab = 'list' | 'door';
 type Action = 'add' | 'door';
@@ -29,6 +35,8 @@ interface Outcome {
   letInLabel?: string;
   /** A replaced band: staff check the person, then continue with its owner. */
   flag?: { band: BandLookup; ref: PersonRef; action: Action };
+  /** P3-3: decided on this phone while offline; sent when back online. */
+  saved?: boolean;
 }
 
 /**
@@ -67,12 +75,26 @@ export class SessionListsComponent implements OnInit, OnDestroy {
   outcome: Outcome | null = null;
   private sub = new Subscription();
 
+  // ── PWA Phase 3 (P3-3): the door offline ──
+  /** The lists as the server last sent them (pending door actions are replayed on top). */
+  private baseEntries: WorkshopEntry[] = [];
+  /** Counts shown: the server's, adjusted for actions not sent yet. */
+  counts: EntryCounts | null = null;
+  /** The lists on screen are a saved copy from this time (no answer from the server). */
+  listsAsOf: Date | null = null;
+  /** Offline and this session was never opened on this phone. */
+  offlineNoCopy = false;
+  /** The event's door list saved on this phone (Workshop team only). */
+  doorList: DoorList | null = null;
+
   constructor(
     private route: ActivatedRoute,
     private workshops: WorkshopService,
     private dialog: MatDialog,
     private notify: NotificationService,
-    private gate: GateFeedbackService
+    private gate: GateFeedbackService,
+    private connection: ConnectionService,
+    private queue: OfflineQueueService
   ) {}
 
   ngOnInit() {
@@ -81,7 +103,18 @@ export class SessionListsComponent implements OnInit, OnDestroy {
     if (t === 'door') this.tab = 'door';
     this.sub.add(this.search$.pipe(debounceTime(300)).subscribe(q => this.runSearch(q)));
     this.load();
+    // Saved door actions: shown on the lists until sent; once sent, the server's lists.
+    this.sub.add(this.queue.pending$.subscribe(() => { if (this.data) this.rebuildLists(); }));
+    this.sub.add(this.queue.results$.pipe(
+      filter(r => r.op.kind === DOOR_KIND && r.op.url.endsWith(`/sessions/${this.sessionId}/door`)),
+      debounceTime(500)
+    ).subscribe(() => this.load()));
+    this.sub.add(this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (state !== 'offline' && (this.listsAsOf || this.offlineNoCopy)) this.load();
+    }));
   }
+
+  get offline(): boolean { return this.connection.state === 'offline'; }
 
   ngOnDestroy() {
     this.sub.unsubscribe();
@@ -91,18 +124,55 @@ export class SessionListsComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.loadError = '';
     try {
-      this.data = await this.workshops.getLists(this.sessionId);
+      // P3-3: saved per user (live when online; the saved copy when there is no answer).
+      const c = await firstValueFrom(this.workshops.getListsSaved(this.sessionId));
+      this.data = c.data;
+      this.listsAsOf = c.fromCache ? c.asOf : null;
+      this.offlineNoCopy = false;
       this.readOnly = (this.data as any)?.canRun === false;
-      const e = this.data.entries;
-      this.pre = e.filter(x => x.list === 'pre');
-      this.wait = e.filter(x => x.list === 'wait');
-      this.walkin = e.filter(x => x.list === 'walkin');
-      this.buildGroups();
+      this.baseEntries = this.data.entries;
+      this.rebuildLists();
+      if (!this.readOnly) this.loadDoorList();
     } catch (err: any) {
+      if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
       this.loadError = err?.status === 404 ? 'This session was not found.' : 'Could not load the lists.';
     } finally {
       this.loading = false;
     }
+  }
+
+  /** The event's door list for offline scans and search (saved; refreshed when online). */
+  private async loadDoorList() {
+    const ev = this.s?.event;
+    if (!ev) return;
+    try {
+      this.doorList = (await firstValueFrom(this.workshops.doorList(String(ev)))).data;
+      // Rows saved offline get their names from the door list.
+      if (this.workshops.pendingDoor(this.sessionId).length) this.rebuildLists();
+    } catch { /* keep what we have: the door works online without it */ }
+  }
+
+  /** Server lists + door actions saved on this phone and not sent yet. */
+  private rebuildLists() {
+    const s = this.s;
+    if (!s) return;
+    const actions = this.workshops.pendingDoor(this.sessionId).map(o => {
+      const b = o.body as { passId: string; letIn?: boolean };
+      return { passId: b.passId, letIn: !!b.letIn, at: new Date(o.createdAt) };
+    });
+    const passOf = (id: string) => {
+      const p = this.doorList?.passes.find(x => x._id === id);
+      return p ? asEntryPass(p) : null;
+    };
+    const e = actions.length ? applyPending(s as any, this.baseEntries, actions, passOf) : this.baseEntries;
+    this.pre = e.filter(x => x.list === 'pre');
+    this.wait = e.filter(x => x.list === 'wait');
+    this.walkin = e.filter(x => x.list === 'walkin');
+    const base = this.data!.counts;
+    this.counts = actions.length
+      ? { ...base, pre: this.pre.length, wait: this.wait.length, walkin: this.walkin.length, attended: e.filter(x => x.attendedAt).length }
+      : base;
+    this.buildGroups();
   }
 
   /** B-003: one column sort for the three lists (same columns). `#` stays the place on the list. */
@@ -145,8 +215,12 @@ export class SessionListsComponent implements OnInit, OnDestroy {
   /** Registration close / cut-off as in force (defaults filled in). */
   get regCloses(): Date | null { return this.s ? effectiveRegCloses(this.s) : null; }
   get cutoff(): Date | null { return this.s ? effectiveCutoff(this.s) : null; }
-  /** Nobody is let in while the door is closed (the server refuses too). */
-  get doorClosed(): boolean { return !!this.data && !this.data.doorOpen; }
+  /** Nobody is let in while the door is closed (the server refuses too). Offline / saved copy: by the times on this phone. */
+  get doorClosed(): boolean {
+    if (!this.data) return false;
+    if (this.offline || this.listsAsOf) return !doorIsOpen(this.data.session as any);
+    return !this.data.doorOpen;
+  }
 
   /** The Door tab's line: who can go in right now. */
   get doorNote(): string {
@@ -178,9 +252,11 @@ export class SessionListsComponent implements OnInit, OnDestroy {
     if (!this.s) return;
     this.searching = true;
     try {
-      this.results = (await this.workshops.searchPasses(String(this.s.event), q)).passes;
-    } catch {
-      this.results = [];
+      // P3-3: offline, search the door list saved on this phone.
+      if (this.offline && this.doorList) this.results = searchDoorList(this.doorList, q);
+      else this.results = (await this.workshops.searchPasses(String(this.s.event), q)).passes;
+    } catch (err: any) {
+      this.results = !err?.status && this.doorList ? searchDoorList(this.doorList, q) : [];
     } finally {
       this.searching = false;
       this.searched = true;
@@ -258,24 +334,97 @@ export class SessionListsComponent implements OnInit, OnDestroy {
 
   private async checkDoor(ref: PersonRef) {
     if (this.busy) return;
+    if (this.offline) return this.offlineDoor(ref);
     this.busy = true;
     try {
       this.showDoor(await this.workshops.door(this.sessionId, ref));
       await this.load();
     } catch (err: any) {
+      // No answer: decide on this phone and save it (P3-3).
+      if (!err?.status && this.doorList) { this.busy = false; return this.offlineDoor(ref); }
       this.failed(err, ref, 'door');
     } finally {
       this.busy = false;
     }
   }
 
+  /**
+   * P3-3: the door with no connection — same rules as the server, on this
+   * phone; the action is saved with its time and sent when back online.
+   */
+  private async offlineDoor(ref: PersonRef, letIn = false) {
+    const s = this.s;
+    if (!this.doorList || !s) {
+      this.gate.error();
+      this.outcome = { tone: 'bad', icon: 'cloud_off', title: 'Door not available offline yet',
+        detail: "Open this session's door once while online and it will be saved on this phone." };
+      return;
+    }
+    const { pass, error } = resolveOffline(ref, this.doorList);
+    if (error) {
+      this.gate.notFound();
+      if (error.state === 'replaced') {
+        const band = { state: 'replaced', code: '', owner: { name: error.owner }, currentCode: null, reason: error.reason } as unknown as BandLookup;
+        this.outcome = { tone: 'bad', icon: 'gpp_maybe', title: 'Replaced band', detail: error.message, flag: { band, ref, action: 'door' } };
+        return;
+      }
+      const title = error.state === 'unknown' ? 'Band not known on this phone' : error.state === 'not_admitted' ? 'Not admitted at the gate'
+        : error.state === 'staff' ? 'Staff band' : 'Not found';
+      this.outcome = { tone: 'bad', icon: error.state === 'unknown' ? 'help' : 'block', title, detail: error.message };
+      return;
+    }
+    const all = [...this.pre, ...this.wait, ...this.walkin];
+    const d = decideDoor(s as any, all, pass!._id, new Date(), letIn);
+    const name = pass!.name;
+    if (!d.result) {
+      this.gate.notFound();
+      this.outcome = { tone: 'bad', icon: 'door_front', title: 'Entry closed', detail: this.doorNote };
+      return;
+    }
+    if (d.result === 'already') {
+      const row = all.find(e => e.pass?._id === pass!._id);
+      this.gate.found();
+      this.outcome = { tone: 'info', icon: 'task_alt', name, title: 'Already in', detail: `Attended at ${this.time(row?.attendedAt)}.` };
+      return;
+    }
+    this.busy = true;
+    try {
+      await this.workshops.queueDoor(this.sessionId,
+        { passId: pass!._id, ...(ref.confirmReplaced ? { confirmReplaced: true } : {}), ...(letIn ? { letIn: true } : {}) },
+        `Door: ${name} — ${s.workshop?.title || 'Workshop'} ${this.time(s.start)}`);
+    } catch {
+      this.gate.error();
+      this.outcome = { tone: 'bad', icon: 'error', title: 'Could not save on this phone', detail: 'This browser could not store the scan. Try again when online.' };
+      this.busy = false;
+      return;
+    }
+    this.busy = false;
+    this.rebuildLists();
+    const entry = [...this.pre, ...this.wait, ...this.walkin].find(e => e.pass?._id === pass!._id)
+      || ({ _id: 'pending-' + pass!._id, pass: asEntryPass(pass!), list: d.list } as WorkshopEntry);
+    this.showDoor({ result: d.result, entry, warnings: this.capacityWarning(), afterCutoff: d.afterCutoff, counts: this.counts! });
+    if (this.outcome) this.outcome.saved = true;
+  }
+
+  /** Same wording as the server's capacity warning, from the counts on this phone. */
+  private capacityWarning(): string[] {
+    const c = this.counts;
+    return c && c.capacity && c.attended > c.capacity ? [`Over the venue's capacity (${c.attended} / ${c.capacity})`] : [];
+  }
+
   async letIn(e: WorkshopEntry) {
     if (this.busy) return;
+    // P3-3: offline, or a walk-in saved on this phone and not sent yet: save "let in" with the scan.
+    if (this.offline || e._id.startsWith('pending-')) {
+      if (e.pass?._id) return this.offlineDoor({ passId: e.pass._id }, true);
+      return;
+    }
     this.busy = true;
     try {
       this.showDoor(await this.workshops.letIn(this.sessionId, e._id));
       await this.load();
     } catch (err: any) {
+      if (!err?.status && this.doorList && e.pass?._id) { this.busy = false; return this.offlineDoor({ passId: e.pass._id }, true); }
       this.notify.openErrorSnackBar(err?.error?.message || 'Could not let them in');
       if (err?.error?.door) await this.load();
     } finally {

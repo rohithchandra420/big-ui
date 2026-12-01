@@ -45,3 +45,13 @@
 @media (max-width:1100px){.w3,.w4,.w5{grid-column:span 6}.w6,.w7,.w8{grid-column:1/-1}}
 @media (max-width:640px){.d-grid>.d-panel,.d-simple>.d-panel{grid-column:1/-1}.cv{height:190px}.d-tile .v{font-size:21px}.d-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.d-upd i{animation:none}}
+/* PWA Phase 3 (P3-2): header dot for a saved copy; first-load placeholders */
+.d-upd.stale i{background:#ca8a04;animation:none}
+.d-upd.off i{background:#dc2626;animation:none}
+.d-sk-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.d-sk-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.d-sk-tile,.d-sk-card{background:#fff;border:1px solid var(--border-default);border-radius:12px;padding:12px 14px}
+.d-sk-l{height:10px;width:55%;margin-bottom:10px}
+.d-sk-n{height:20px;width:40%}
+.d-sk-big{height:110px;width:100%}
+@media (max-width:768px){.d-sk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.d-sk-cards{grid-template-columns:1fr}}

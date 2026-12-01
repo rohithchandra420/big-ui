@@ -1,7 +1,10 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, distinctUntilChanged } from 'rxjs';
 import { BillboardNote, BillboardNoteType, BillboardService } from '../core/billboard.service';
+import { ConnectionService } from '../core/offline/connection.service';
+import { isNoAnswer, isOfflineNoCopy } from '../core/offline/offline-cache.service';
+import { AsOfMode, asOfMode } from '../shared/offline-asof/offline-asof.component';
 
 interface NoteStyle { icon: string; label: string; }
 
@@ -40,10 +43,20 @@ export class BillboardComponent implements OnInit, OnDestroy {
   unread = 0;
   open: BillboardNote | null = null;
 
+  // PWA Phase 3 (P3-2): saved copy shown / never saved on this phone.
+  asof: AsOfMode | null = null;
+  asOfTime: Date | null = null;
+  offlineNoCopy = false;
+  /** Notes opened while offline: marked read on the server once back online. */
+  private readOffline = new Set<string>();
+  private allReadOffline = false;
+  private loadSub?: Subscription;
+
   @ViewChild('closeBtn') closeBtn?: ElementRef<HTMLButtonElement>;
   private subs = new Subscription();
 
-  constructor(private billboard: BillboardService, private route: ActivatedRoute, private router: Router) {}
+  constructor(private billboard: BillboardService, private route: ActivatedRoute, private router: Router,
+              private connection: ConnectionService) {}
 
   ngOnInit(): void {
     this.subs.add(this.billboard.unread$.subscribe(n => this.unread = n));
@@ -54,36 +67,59 @@ export class BillboardComponent implements OnInit, OnDestroy {
       const n = p.get('n');
       if (n || !this.notes.length) this.load(n);
     }));
+    this.subs.add(this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (state === 'offline') { if (this.notes.length) this.asof = 'offline'; return; }
+      this.sendOfflineReads();
+      if (this.asof === 'offline' || this.offlineNoCopy) this.load();
+    }));
   }
 
   ngOnDestroy(): void {
     this.subs.unsubscribe();
+    this.loadSub?.unsubscribe();
   }
+
+  get offline(): boolean { return this.connection.state === 'offline'; }
 
   get shown(): BillboardNote[] {
     return this.tab === 'unread' ? this.notes.filter(n => !n.read) : this.notes;
   }
 
-  async load(openId: string | null = null): Promise<void> {
+  /** The saved copy may come first, then the live notes (P3-2). Resolves when done. */
+  load(openId: string | null = null): Promise<void> {
     this.loading = !this.notes.length;
     this.loadError = false;
-    try {
-      const page = await this.billboard.list();
-      this.notes = page.notes;
-      this.hasMore = page.hasMore;
-      this.billboard.refreshUnread();
-      const target = openId && this.notes.find(n => n._id === openId);
-      if (target) this.openNote(target);
-    } catch {
-      this.loadError = true;
-    } finally {
-      this.loading = false;
-    }
+    this.loadSub?.unsubscribe();
+    let opened = false;
+    return new Promise<void>(resolve => {
+      this.loadSub = this.billboard.latest().subscribe({
+        next: c => {
+          // Opened offline but not yet marked on the server: still shown as read.
+          this.notes = c.data.notes.map(n => !n.read && (this.allReadOffline || this.readOffline.has(n._id)) ? { ...n, read: true } : n);
+          this.hasMore = c.data.hasMore;
+          this.asof = asOfMode(c, this.offline);
+          this.asOfTime = c.asOf;
+          this.offlineNoCopy = false;
+          this.loading = false;
+          if (!c.fromCache) this.billboard.refreshUnread();
+          const target = !opened && openId && this.notes.find(n => n._id === openId);
+          if (target) { opened = true; this.openNote(target); }
+        },
+        error: err => {
+          this.loading = false;
+          if (isOfflineNoCopy(err)) this.offlineNoCopy = true;
+          else if (this.notes.length && isNoAnswer(err)) this.asof = this.offline ? 'offline' : 'failed';
+          else this.loadError = true;
+          resolve();
+        },
+        complete: () => resolve()
+      });
+    });
   }
 
   async showOlder(): Promise<void> {
     const last = this.notes[this.notes.length - 1];
-    if (!last || this.loadingMore) return;
+    if (!last || this.loadingMore || this.offline) return;
     this.loadingMore = true;
     try {
       const page = await this.billboard.list(last._id);
@@ -100,7 +136,9 @@ export class BillboardComponent implements OnInit, OnDestroy {
     this.open = note;
     if (!note.read) {
       note.read = true;
-      this.billboard.markRead(note._id).catch(() => { note.read = false; });
+      // Offline: shown as read now, told to the server once back online.
+      if (this.offline) this.readOffline.add(note._id);
+      else this.billboard.markRead(note._id).catch(() => { note.read = false; });
     }
     setTimeout(() => this.closeBtn?.nativeElement.focus());
   }
@@ -118,6 +156,7 @@ export class BillboardComponent implements OnInit, OnDestroy {
   async markAllRead(): Promise<void> {
     const unreadNotes = this.notes.filter(n => !n.read);
     unreadNotes.forEach(n => n.read = true);
+    if (this.offline) { this.allReadOffline = true; return; }
     try {
       await this.billboard.markAllRead();
     } catch {
@@ -132,6 +171,18 @@ export class BillboardComponent implements OnInit, OnDestroy {
     if (n.type === 'email' || (!n.roles.length && !n.departments.length && n.type !== 'meal')) return 'Only you';
     const who = n.roles.length ? n.roles.map(r => this.ROLE_LABELS[r] ?? r).join(', ') : 'Everyone';
     return n.departments.length ? `${who} in ${n.departments.join(', ')}` : who;
+  }
+
+  /** Back online: tell the server about notes read while offline. */
+  private sendOfflineReads(): void {
+    if (this.allReadOffline) {
+      this.allReadOffline = false;
+      this.readOffline.clear();
+      this.billboard.markAllRead().catch(() => undefined);
+      return;
+    }
+    this.readOffline.forEach(id => this.billboard.markRead(id).catch(() => undefined));
+    this.readOffline.clear();
   }
 
   trackById(_: number, n: BillboardNote): string {

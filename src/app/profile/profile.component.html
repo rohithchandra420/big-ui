@@ -6,6 +6,9 @@
 </div>
 
 <div class="profile-page">
+  <!-- PWA Phase 3 (P3-2): saved copy / not saved yet -->
+  <app-offline-asof [mode]="asof" [asOf]="asOfTime"></app-offline-asof>
+  <app-offline-none *ngIf="offlineNoCopy && !profileData"></app-offline-none>
   <div class="profile-card">
 
     <!-- Header -->

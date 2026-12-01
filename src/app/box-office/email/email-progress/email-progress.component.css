@@ -1,13 +1,8 @@
+/* Placed by .corner-stack (styles.css), together with the PWA notes. */
 .ep-stack {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 1100;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 320px;
-  max-width: calc(100vw - 32px);
 }
 
 .ep-card {
