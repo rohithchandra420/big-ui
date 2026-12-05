@@ -14,6 +14,9 @@ import { ConfirmationService } from '../shared/confirm-dialog/confirmation.servi
 import { AppSelectComponent } from '../shared/app-select/app-select.component';
 import { AppOptionComponent } from '../shared/app-select/app-option.component';
 import { WorkshopService } from '../workshops/workshop.service';
+import { ConnectionService } from '../core/offline/connection.service';
+import { OfflineAsofComponent } from '../shared/offline-asof/offline-asof.component';
+import { HttpErrorResponse } from '@angular/common/http';
 
 describe('VenueMapComponent', () => {
   let fixture: ComponentFixture<VenueMapComponent>;
@@ -25,6 +28,11 @@ describe('VenueMapComponent', () => {
   let qp$: BehaviorSubject<ParamMap>;
   let auth: any;
   let live: any[];
+  /** PWA P3-7: offline test switches. */
+  let savedAt: Date | null = null;
+  let noCopy = false;
+  let connection: { state: string; state$: BehaviorSubject<string> };
+  const noCopyErr = () => new HttpErrorResponse({ status: 0, statusText: 'Offline', error: 'offline-no-copy' });
   const el = () => fixture.nativeElement as HTMLElement;
   const btn = (text: string) => Array.from(el().querySelectorAll('button, label, a')).find(b => b.textContent!.includes(text)) as HTMLElement | undefined;
 
@@ -41,7 +49,10 @@ describe('VenueMapComponent', () => {
 
   function setup(opts: { role?: string; canAdd?: boolean; canImport?: boolean; locations?: VenueLocation[];
                   areas?: VenueArea[]; canDraw?: boolean; canDrawBoundary?: boolean; draw?: string;
-                  qp?: Record<string, string>; sessions?: any[]; venues?: any[] } = {}) {
+                  qp?: Record<string, string>; sessions?: any[]; venues?: any[];
+                  savedAt?: Date; noCopy?: boolean; offline?: boolean } = {}) {
+    savedAt = opts.savedAt ?? null;
+    noCopy = !!opts.noCopy;
     svc = {
       list: jasmine.createSpy('list').and.resolveTo({
         locations: opts.locations ?? [loc('a', { name: 'Main Stage', type: 'stage' }), loc('b', { name: 'Water Station 1', canEdit: false })],
@@ -58,6 +69,13 @@ describe('VenueMapComponent', () => {
       removeArea: jasmine.createSpy('removeArea').and.resolveTo(),
       importAreas: jasmine.createSpy('importAreas').and.resolveTo({ created: 1 })
     };
+    // PWA P3-7: the page reads through the saved-copy wrappers; they pass the
+    // live mocks through (savedAt set = "this is the copy saved at that time").
+    const wrap = (p: Promise<any>) => p.then(data => ({ data, asOf: savedAt || new Date(), fromCache: !!savedAt }));
+    svc.listSaved = jasmine.createSpy('listSaved').and.callFake((e: string) => noCopy ? Promise.reject(noCopyErr()) : wrap(svc.list(e)));
+    svc.listAreasSaved = jasmine.createSpy('listAreasSaved').and.callFake((e: string) => noCopy ? Promise.reject(noCopyErr()) : wrap(svc.listAreas(e)));
+    svc.statusSaved = (e: string) => svc.status ? wrap(svc.status(e)) : Promise.reject(new Error('no status'));
+    connection = { state: opts.offline ? 'offline' : 'online', state$: new BehaviorSubject<string>(opts.offline ? 'offline' : 'online') };
     live = [(opts as any).sessions ?? [], (opts as any).venues ?? []];
     event$ = new BehaviorSubject<any>({ _id: 'ev1', name: 'BiG 7.0', status: 'active' });
     qp$ = new BehaviorSubject<ParamMap>(convertToParamMap({ ...(opts.draw ? { draw: opts.draw } : {}), ...(opts.qp ?? {}) }));
@@ -69,7 +87,7 @@ describe('VenueMapComponent', () => {
     confirm = jasmine.createSpyObj('ConfirmationService', ['confirm']);
     confirm.confirm.and.returnValue(of(true));
     TestBed.configureTestingModule({
-      declarations: [VenueMapComponent, AppSelectComponent, AppOptionComponent],
+      declarations: [VenueMapComponent, AppSelectComponent, AppOptionComponent, OfflineAsofComponent],
       imports: [FormsModule, MatIconModule, RouterTestingModule],
       providers: [
         { provide: NavAccessService, useValue: { canSeeTab: () => true } },
@@ -78,9 +96,10 @@ describe('VenueMapComponent', () => {
         { provide: AuthService, useValue: auth },
         { provide: NotificationService, useValue: snack },
         { provide: ConfirmationService, useValue: confirm },
-        { provide: WorkshopService, useValue: { getSchedule: jasmine.createSpy('getSchedule').and.callFake(() => Promise.resolve({
+        { provide: WorkshopService, useValue: { getScheduleSaved: jasmine.createSpy('getScheduleSaved').and.callFake(() => Promise.resolve({ data: {
           event: { _id: 'ev1', name: 'BiG 7.0', startDate: null, endDate: null }, sessions: live[0], venues: live[1], workshops: [], canManage: false, canRun: false
-        })) } },
+        }, asOf: new Date(), fromCache: false })) } },
+        { provide: ConnectionService, useValue: connection },
         { provide: ActivatedRoute, useValue: { queryParamMap: qp$, snapshot: { queryParamMap: { get: (k: string) => opts.qp?.[k] ?? (k === 'draw' ? (opts.draw ?? null) : null) } } } }
       ]
     });
@@ -615,6 +634,56 @@ describe('VenueMapComponent', () => {
       setup({ qp: { pin: 'zzz' } }); settle();
       expect(component.selected).toBeNull();
       expect(snack.openErrorSnackBar).toHaveBeenCalledWith(jasmine.stringMatching('not on this event'));
+    }));
+  });
+
+  describe('offline (PWA P3-7)', () => {
+    const at = new Date(2026, 11, 5, 10, 42);
+
+    it('shows the map from the copy saved on this device, with the bar and no editing', fakeAsync(() => {
+      setup({ savedAt: at, offline: true, locations: [loc('a', { name: 'Main Stage', type: 'stage' })] }); settle();
+      expect(component.asOf).toEqual(at);
+      expect(component.locations.length).toBe(1);
+      expect(fixture.nativeElement.querySelector('app-offline-asof')).not.toBeNull();
+      expect(component.canAdd).toBeFalse();
+      expect(component.canDraw).toBeFalse();
+      expect(component.canDrawBoundary).toBeFalse();
+      expect(component.canImport).toBeFalse();
+      expect(component.canMovePins).toBeFalse();
+      expect(component.canEditPin(component.locations[0])).toBeFalse();
+      expect(svc.myDepartments).not.toHaveBeenCalled();
+    }));
+
+    it('a live map that loses its connection: editing stops, the map stays', fakeAsync(() => {
+      setup(); settle();
+      expect(component.canAdd).toBeTrue();
+      connection.state = 'offline';
+      connection.state$.next('offline');
+      fixture.detectChanges();
+      expect(component.asOf).toBeNull();
+      expect(component.canAdd).toBeFalse();
+      expect(component.canEditPin(component.locations[0])).toBeFalse();
+      expect(component.locations.length).toBe(2);
+      expect(fixture.nativeElement.querySelector('.vm-offline')).not.toBeNull();
+    }));
+
+    it('offline with nothing saved: says so instead of an error', fakeAsync(() => {
+      setup({ noCopy: true, offline: true }); settle();
+      expect(component.offlineNoCopy).toBeTrue();
+      expect(component.loadError).toBe('');
+      expect(fixture.nativeElement.textContent).toContain('Venue Map not available offline yet');
+    }));
+
+    it('loads the live map when the connection comes back', fakeAsync(() => {
+      setup({ savedAt: at, offline: true }); settle();
+      savedAt = null;
+      svc.listSaved.calls.reset();
+      connection.state = 'online';
+      connection.state$.next('online');
+      settle();
+      expect(svc.listSaved).toHaveBeenCalledWith('ev1');
+      expect(component.asOf).toBeNull();
+      expect(component.canAdd).toBeTrue();
     }));
   });
 });

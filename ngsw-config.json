@@ -38,5 +38,19 @@
         ]
       }
     }
+  ],
+  "dataGroups": [
+    {
+      "name": "map-tiles",
+      "urls": [
+        "https://*.tile.openstreetmap.org/**",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/**"
+      ],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxSize": 3000,
+        "maxAge": "30d"
+      }
+    }
   ]
 }

@@ -2,7 +2,9 @@ import { NavAccessService } from '../core/nav-access.service';
 import { AfterViewInit, OnInit, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import type * as Leaflet from 'leaflet';
-import { Subscription } from 'rxjs';
+import { Subscription, distinctUntilChanged } from 'rxjs';
+import { ConnectionService } from '../core/offline/connection.service';
+import { isOfflineNoCopy } from '../core/offline/offline-cache.service';
 import { EventService } from '../core/event.service';
 import { AuthService } from '../core/auth.service';
 import { NotificationService } from '../core/notification.service';
@@ -89,10 +91,24 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
   locations: VenueLocation[] = [];
   visible: VenueLocation[] = [];
   areas: VenueArea[] = [];
-  canAdd = false;
-  canImport = false;
-  canDraw = false;
-  canDrawBoundary = false;
+  // What the server allows (canAdd / canImport / canDraw / canDrawBoundary);
+  // PWA P3-7: all off while the map is the saved copy or there is no connection.
+  private srvCanAdd = false;
+  private srvCanImport = false;
+  private srvCanDraw = false;
+  private srvCanDrawBoundary = false;
+  get canAdd(): boolean { return this.srvCanAdd && !this.editOff; }
+  set canAdd(v: boolean) { this.srvCanAdd = v; }
+  get canImport(): boolean { return this.srvCanImport && !this.editOff; }
+  set canImport(v: boolean) { this.srvCanImport = v; }
+  get canDraw(): boolean { return this.srvCanDraw && !this.editOff; }
+  set canDraw(v: boolean) { this.srvCanDraw = v; }
+  get canDrawBoundary(): boolean { return this.srvCanDrawBoundary && !this.editOff; }
+  set canDrawBoundary(v: boolean) { this.srvCanDrawBoundary = v; }
+  /** PWA P3-7: pins and areas are the copy saved on this device (time it was read). */
+  asOf: Date | null = null;
+  /** PWA P3-7: offline, and this device never saved this event's map. */
+  offlineNoCopy = false;
   departments: { _id: string; name: string; key?: string }[] = [];
   loading = true;
   loadError = '';
@@ -195,8 +211,18 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
     private route: ActivatedRoute,
     private router: Router,
     private workshops: WorkshopService,
-    private nav: NavAccessService
+    private nav: NavAccessService,
+    private connection: ConnectionService
   ) {}
+
+  /** PWA P3-7: no connection. */
+  get offline(): boolean { return this.connection?.state === 'offline'; }
+
+  /** PWA P3-7: nothing on the map can be changed (saved copy, or no connection). */
+  get editOff(): boolean { return !!this.asOf || this.offline; }
+
+  /** Edit / delete a pin: the server's canEdit, and only with a connection. */
+  canEditPin(loc: VenueLocation): boolean { return loc.canEdit && !this.editOff; }
 
   /** Tent Fields (B3): "Open field layout" for people who can see Accommodation › Fields. */
   get canOpenFields(): boolean { return this.nav.canSeeTab('/accommodation/fields'); }
@@ -253,7 +279,15 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.loadStatus();
     }));
     // Once a minute while the page is visible: workshop live counts + the map status call.
-    this.liveTimer = setInterval(() => { this.loadWorkshops(); this.loadStatus(); }, 60000);
+    // PWA P3-7: paused while offline (the saved copy stays on screen).
+    this.liveTimer = setInterval(() => { if (!this.offline) { this.loadWorkshops(); this.loadStatus(); } }, 60000);
+    // PWA P3-7: offline → pins can't be dragged; back online after the copy → load the live map.
+    this.subs.add(this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (this.map) this.drawMarkers();
+      if (state !== 'offline' && this.event && (this.asOf || this.offlineNoCopy)) {
+        this.load(); this.loadWorkshops(); this.loadStatus();
+      }
+    }));
   }
 
   ngOnDestroy(): void {
@@ -280,8 +314,10 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.zone.runOutsideAngular(() => {
       const map = L.map(this.mapEl.nativeElement, { zoomControl: true }).setView(START, 5);
       for (const k of ['street', 'sat'] as const) {
-        // keepBuffer: also load a wider ring of tiles around the view, so panning on a slow connection shows fewer gaps
-        this.tiles[k] = L.tileLayer(TILES[k].url, { maxZoom: 19, attribution: TILES[k].attribution, keepBuffer: 4 });
+        // keepBuffer: also load a wider ring of tiles around the view, so panning on a slow connection shows fewer gaps.
+        // crossOrigin (PWA P3-7): tiles are fetched with CORS so the service worker can keep the ones
+        // already viewed for offline use (ngsw-config.json "map-tiles"; both tile servers allow it).
+        this.tiles[k] = L.tileLayer(TILES[k].url, { maxZoom: 19, attribution: TILES[k].attribution, keepBuffer: 4, crossOrigin: 'anonymous' });
       }
       this.tiles[this.layerName]!.addTo(map);
       setTimeout(() => map.invalidateSize());   // measure again once the page layout has settled
@@ -458,7 +494,7 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Anything on the map this person may move (shows the lock button). */
   get canMovePins(): boolean {
-    return this.locations.some(l => l.canEdit);
+    return !this.editOff && this.locations.some(l => l.canEdit);
   }
 
   /**
@@ -466,7 +502,7 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
    * the pin being edited in the form can still be moved.
    */
   canDragPin(loc: VenueLocation): boolean {
-    return loc.canEdit && !this.drawing && (!this.locked || this.form?._id === loc._id);
+    return loc.canEdit && !this.editOff && !this.drawing && (!this.locked || this.form?._id === loc._id);
   }
 
   toggleLock(): void {
@@ -486,7 +522,7 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
   async loadWorkshops(): Promise<void> {
     if (!this.event || document.hidden) return;
     try {
-      this.workshopSchedule = await this.workshops.getSchedule(this.event._id);
+      this.workshopSchedule = (await this.workshops.getScheduleSaved(this.event._id)).data;
       this.refreshWorkshops();
     } catch { /* keep the last figures */ }
   }
@@ -500,7 +536,7 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
   async loadStatus(): Promise<void> {
     if (!this.event || document.hidden) return;
     try {
-      const res = await this.locationService.status(this.event._id);
+      const res = (await this.locationService.statusSaved(this.event._id)).data;
       const areas = new Map(Object.entries(res.areas || {}));
       const locations = new Map(Object.entries(res.locations || {}));
       const areasChanged = !sameStatuses(areas, this.statusByArea);
@@ -610,15 +646,20 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loading = true;
     this.loadError = '';
     try {
-      const [res, areaRes] = await Promise.all([this.locationService.list(eventId), this.locationService.listAreas(eventId)]);
+      // PWA P3-7: live, and saved on this device (the saved copy offline / with no answer).
+      const [saved, savedAreas] = await Promise.all([this.locationService.listSaved(eventId), this.locationService.listAreasSaved(eventId)]);
       if (this.event?._id !== eventId) return;
+      const res = saved.data, areaRes = savedAreas.data;
+      const copies = [saved, savedAreas].filter(c => c.fromCache).map(c => c.asOf.getTime());
+      this.asOf = copies.length ? new Date(Math.min(...copies)) : null;
+      this.offlineNoCopy = false;
       this.locations = res.locations;
       this.areas = areaRes.areas;
       this.canAdd = res.canAdd;
       this.canImport = res.canImport;
       this.canDraw = areaRes.canDraw;
       this.canDrawBoundary = areaRes.canDrawBoundary;
-      if ((this.canAdd || this.canDraw) && !this.departments.length) {
+      if ((this.canAdd || this.canDraw) && !this.departments.length && !this.editOff) {
         this.departments = (await this.locationService.myDepartments()).filter(d => d._id !== 'ALL');
       }
       if (this.selected) this.selected = this.locations.find(l => l._id === this.selected!._id) || null;
@@ -629,8 +670,9 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
       if (this.wantArea) this.openArea(this.wantArea);
       if (this.wantPin) this.openPin(this.wantPin);
       if (this.wantDrawNew) this.openDrawNew();
-    } catch {
-      this.loadError = 'Could not load the venue map.';
+    } catch (err) {
+      if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; this.locations = []; this.areas = []; this.refreshVisible(); }
+      else this.loadError = 'Could not load the venue map.';
     } finally {
       this.loading = false;
     }
@@ -705,7 +747,7 @@ export class VenueMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Edit / delete an area: the server's canEdit, and in Workshop mode only Workshop areas. */
   canChangeArea(a: VenueArea): boolean {
-    return a.canEdit && (!this.workshopMode || a.kind === 'workshop_area');
+    return a.canEdit && !this.editOff && (!this.workshopMode || a.kind === 'workshop_area');
   }
 
   /** Back to Workshop Setup (Workshop mode); the kept venue form reopens there. */

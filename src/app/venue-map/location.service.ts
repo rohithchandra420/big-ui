@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { Cached, OfflineCacheService } from '../core/offline/offline-cache.service';
 import { environment } from '../../environments/environment';
 import { AreaKind, AreaShape, LatLng, LocationType } from './venue-map.utils';
 
@@ -67,12 +68,31 @@ export interface LocationInput {
   notes?: string;
 }
 
+/** PWA P3-7: key prefixes of the Venue Map copies saved on the device ("<prefix>:<eventId>"). */
+export const VENUE_MAP_COPY_PREFIXES = ['venuemap:locations', 'venuemap:areas', 'venuemap:status'];
+
 /** Venue Map locations (story A1, see VENUE_MAP_AND_TENT_FIELDS_CONTEXT.md). */
 @Injectable({ providedIn: 'root' })
 export class LocationService {
   private url = environment.URL;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private cache: OfflineCacheService) {}
+
+  // ── PWA P3-7: the map offline. Saved per user + event, network-first (live
+  //    when online, the saved copy offline / with no answer); removed on logout,
+  //    session expiry and 3 days after the event. ──
+  listSaved(eventId: string): Promise<Cached<LocationList>> {
+    return firstValueFrom(this.cache.cachedGet(`venuemap:locations:${eventId}`,
+      this.http.get<LocationList>(`${this.url}/locations?event=${encodeURIComponent(eventId)}`)));
+  }
+  listAreasSaved(eventId: string): Promise<Cached<AreaList>> {
+    return firstValueFrom(this.cache.cachedGet(`venuemap:areas:${eventId}`,
+      this.http.get<AreaList>(`${this.url}/areas?event=${encodeURIComponent(eventId)}`)));
+  }
+  statusSaved(eventId: string): Promise<Cached<MapStatus>> {
+    return firstValueFrom(this.cache.cachedGet(`venuemap:status:${eventId}`,
+      this.http.get<MapStatus>(`${this.url}/map/status?event=${encodeURIComponent(eventId)}`)));
+  }
 
   /** The one small live-status call the open map repeats once a minute (Hospitality H3). */
   status(eventId: string): Promise<MapStatus> {
