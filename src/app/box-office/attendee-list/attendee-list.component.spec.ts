@@ -11,6 +11,7 @@ import { Ticket } from '../../models/ticket.model';
 import { Tent } from '../../models/tent.model';
 import { GateFeedbackService } from '../../core/gate-feedback.service';
 import { AuthService } from '../../core/auth.service';
+import { ConnectionService } from '../../core/offline/connection.service';
 import { BoxOfficeQrscannerPopupComponent } from '../registration/qrscanner-popup/qrscanner-popup.component';
 
 const mockTicket: Ticket = new Ticket(1, 'Arjun', 'Mehta', 'arjun@example.com', '9000000001', 'TXN1', 'sent', 100, [
@@ -38,8 +39,10 @@ describe('AttendeeListComponent', () => {
     (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[])
       .find(b => b.textContent?.trim() === label)!.click();
 
+  const connectionStub = { state: 'online' };
   const configureWith = (ticket: Ticket) => {
     TestBed.resetTestingModule();
+    connectionStub.state = 'online';
     boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['checkIn', 'linkBand', 'replaceBand', 'bandHistory']);
     authSpy = jasmine.createSpyObj('AuthService', ['hasPermission', 'inDepartmentKey'], {
       currentUser: { role: 'VOL', departments: [], permissions: [] }
@@ -62,6 +65,7 @@ describe('AttendeeListComponent', () => {
         { provide: MatDialog, useValue: dialogSpy },
         { provide: GateFeedbackService, useValue: feedbackSpy },
         { provide: AuthService, useValue: authSpy },
+        { provide: ConnectionService, useValue: connectionStub },
       ],
       schemas: [NO_ERRORS_SCHEMA]
     });
@@ -75,6 +79,34 @@ describe('AttendeeListComponent', () => {
   beforeEach(() => {
     canReplace = true;
     configureWith(mockTicket);
+  });
+
+  it('offline copy (PWA P3-6): every action is disabled with "Admit needs a connection"', () => {
+    component.offline = true;
+    fixture.detectChanges();
+    const actions = Array.from(fixture.nativeElement.querySelectorAll('.att-actions button.att-action')) as HTMLButtonElement[];
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.every(b => b.disabled)).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.att-offline')?.textContent).toContain('Admit needs a connection');
+    // nothing is sent when a disabled button is clicked
+    actions.forEach(b => b.click());
+    expect(dialogSpy.open).not.toHaveBeenCalled();
+    expect(boxOfficeServiceSpy.checkIn).not.toHaveBeenCalled();
+  });
+
+  it('live booking but the device went offline (PWA P3-6): every action is disabled too', () => {
+    connectionStub.state = 'offline';
+    fixture.detectChanges();
+    const actions = Array.from(fixture.nativeElement.querySelectorAll('.att-actions button.att-action')) as HTMLButtonElement[];
+    expect(component.offline).toBeFalse();
+    expect(component.actionsOff).toBeTrue();
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.every(b => b.disabled)).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.att-offline')).not.toBeNull();
+  });
+
+  it('online: no offline note', () => {
+    expect(fixture.nativeElement.querySelector('.att-offline')).toBeNull();
   });
 
   it('shows no action buttons to Helpdesk (read-only, HD2)', () => {

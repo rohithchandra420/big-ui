@@ -33,7 +33,7 @@
           <span class="badge bx">
             {{ item.isAdmitted ? 'Admitted' : 'Not admitted' }}
           </span>
-          <button type="button" class="badge bg band-badge" *ngIf="item.band"
+          <button type="button" class="badge bg band-badge" *ngIf="item.band" [disabled]="actionsOff"
                   [attr.aria-expanded]="openHistoryFor === item._id" (click)="toggleBandHistory(item)">
             <mat-icon class="att-type-icon">watch</mat-icon>Band
             <mat-icon class="att-type-icon band-caret">{{ openHistoryFor === item._id ? 'expand_less' : 'expand_more' }}</mat-icon>
@@ -67,48 +67,50 @@
       <div class="att-beds" *ngIf="!isFestivalPass(item) && peopleIn(item).length">
         <span class="att-bed" *ngFor="let p of peopleIn(item); trackBy: trackPerson">
           <mat-icon class="att-type-icon">person</mat-icon>{{ p.name || 'Attendee' }}<span class="att-bed-unit" *ngIf="p.tent_no && p.tent_no !== tentNoFor(item)"> · {{ p.tent_no }}</span>
-          <button type="button" class="att-bed-x" *ngIf="!readOnly && bedsUsed(item) > 1" (click)="vacateAttendee(item, p)"
+          <button type="button" class="att-bed-x" *ngIf="!readOnly && !actionsOff && bedsUsed(item) > 1" (click)="vacateAttendee(item, p)"
                   [attr.aria-label]="'Vacate the bed of ' + (p.name || 'this attendee')" title="Vacate this bed"><mat-icon>close</mat-icon></button>
         </span>
       </div>
     </div>
 
     <div *ngIf="!readOnly" class="att-actions">
+      <!-- PWA P3-6: saved copy — nothing can be changed offline (Admit only online, or on the Phase 4 backup device) -->
+      <span class="att-offline" *ngIf="actionsOff" role="note"><mat-icon>cloud_off</mat-icon>{{ OFFLINE_ACTION }}</span>
       <ng-container *ngIf="isFestivalPass(item); else tentActions">
         <ng-container *ngIf="isDetailsComplete(item); else incompleteActions">
           <!-- "Admit", not "Check In": Check In is reserved for the planned
                online pre-arrival form (one-time link per participant). -->
           <!-- Admit scans the wrist band first: nobody is admitted without one. -->
-          <button class="btn-secondary att-action" *ngIf="!item.isAdmitted" (click)="admitAttendee(item)">
+          <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="!item.isAdmitted" (click)="admitAttendee(item)">
             Admit
           </button>
           <!-- Only for passes admitted before bands were linked at Admit. -->
-          <button class="btn-secondary att-action" *ngIf="item.isAdmitted && !item.band" (click)="openLinkBand(item)">
+          <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="item.isAdmitted && !item.band" (click)="openLinkBand(item)">
             Link Band
           </button>
-          <button class="btn-secondary att-action" *ngIf="item.isAdmitted && item.band && canReplaceBand"
+          <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="item.isAdmitted && item.band && canReplaceBand"
                   (click)="openReplaceBand(item)">
             Replace Band
           </button>
         </ng-container>
         <ng-template #incompleteActions>
           <button class="btn-secondary att-action" disabled title="Future enhancement">Send form to their Phone</button>
-          <button class="btn-secondary att-action" (click)="openCounterForm(item)">Fill at the Counter</button>
+          <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" (click)="openCounterForm(item)">Fill at the Counter</button>
         </ng-template>
       </ng-container>
 
       <!-- Only a Tent Pass takes beds: an add-on (Extra bed, Car Pass…) has no tent actions -->
       <ng-template #tentActions><ng-container *ngIf="isTentPass(item)">
-        <button class="btn-secondary att-action" *ngIf="bedsFree(item)" (click)="openAllocateTent(item)">
+        <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="bedsFree(item)" (click)="openAllocateTent(item)">
           {{ bedsOf(item) > 1 ? (bedsUsed(item) ? 'Allocate next bed' : 'Allocate bed') : 'Allocate Tent' }}
         </button>
         <!-- One bed taken: Vacate it here. Several: the × on each person above. -->
-        <button class="btn-secondary att-action" *ngIf="bedsUsed(item) === 1" (click)="vacateAttendee(item, peopleIn(item)[0])">
+        <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="bedsUsed(item) === 1" (click)="vacateAttendee(item, peopleIn(item)[0])">
           Vacate
         </button>
       </ng-container></ng-template>
 
-      <button class="btn-secondary att-action" *ngIf="allowEdit && isDetailsComplete(item)" (click)="openCounterForm(item)">
+      <button class="btn-secondary att-action" [disabled]="actionsOff" [title]="actionsOff ? OFFLINE_ACTION : ''" *ngIf="allowEdit && isDetailsComplete(item)" (click)="openCounterForm(item)">
         Edit
       </button>
     </div>

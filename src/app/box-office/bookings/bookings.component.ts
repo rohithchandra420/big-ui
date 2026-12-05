@@ -27,6 +27,9 @@ import { FESTIVAL, STAY, ADDON } from '../../core/pass-categories';
 import { ViewModeService } from '../../core/view-mode.service';
 import { AppliedChip, SortOption } from '../../shared/list-toolbar/list-toolbar.component';
 import { CARD_STEP } from '../../shared/show-more/show-more.component';
+import { ConnectionService } from '../../core/offline/connection.service';
+import { isOfflineNoCopy } from '../../core/offline/offline-cache.service';
+import { distinctUntilChanged } from 'rxjs';
 
 /** B-083: pass type filter groups, in this order. */
 const PASS_GROUPS: { category: string; label: string }[] = [
@@ -92,6 +95,12 @@ export class BookingsComponent implements OnInit, OnDestroy {
   /** Early Check-In (EC2): DEV/DIR/ADMIN or a Box Office TL. */
   canSendCheckin$!: Observable<boolean>;
   private subs: Subscription[] = [];
+  /** PWA P3-6: the list is the copy saved on this device (time it was read); nothing can be changed. */
+  asOf: Date | null = null;
+  /** PWA P3-6: offline, and this device never saved this event's bookings. */
+  offlineNoCopy = false;
+  /** PWA P3-6: same wording as the attendee actions. */
+  readonly OFFLINE_ACTION = 'Needs a connection';
 
   constructor(
     private boxOfficeService: BoxOfficeService,
@@ -102,8 +111,15 @@ export class BookingsComponent implements OnInit, OnDestroy {
     private emailDialogs: EmailDialogsService,
     private emailTracker: EmailBatchTrackerService,
     private auth: AuthService,
-    private viewMode: ViewModeService
+    private viewMode: ViewModeService,
+    private connection: ConnectionService
   ) { }
+
+  /** PWA P3-6: no connection. */
+  get offline(): boolean { return this.connection.state === 'offline'; }
+
+  /** PWA P3-6: nothing can be changed while the list is the saved copy or there is no connection. */
+  get changesOff(): boolean { return !!this.asOf || this.offline; }
 
   /** Phone cards: a phone with Bookings set to Cards (one view renders, never both). */
   get cardsView(): boolean {
@@ -185,6 +201,10 @@ export class BookingsComponent implements OnInit, OnDestroy {
     this.canSendCheckin$ = this.emailService.canSendCheckin();
     // A background email send finished — pick up the new Ticket Email statuses.
     this.subs.push(this.emailTracker.finished$.subscribe(() => this.loadBookings()));
+    // PWA P3-6: back online after showing the saved copy — load the live list.
+    this.subs.push(this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      if (state !== 'offline' && (this.asOf || this.offlineNoCopy)) this.loadBookings();
+    }));
   }
 
   ngOnDestroy() {
@@ -209,17 +229,21 @@ export class BookingsComponent implements OnInit, OnDestroy {
         error: () => { /* the filter just stays empty */ }
       });
     }
-    this.boxOfficeService.getAllTickets(activeEvent._id).subscribe({
-      next: (res) => {
-        this.bookings = res;
+    // PWA P3-6: live, and saved on this device (the saved copy when there's no answer).
+    this.boxOfficeService.getAllTicketsSaved(activeEvent._id).subscribe({
+      next: (c) => {
+        this.bookings = c.data || [];
+        this.asOf = c.fromCache ? c.asOf : null;
+        this.offlineNoCopy = false;
         this.loading = false;
         // Keep the open panel on the fresh copy of the same booking.
         if (this.activeBooking?._id) {
           this.activeBooking = this.bookings.find(b => b._id === this.activeBooking!._id) || this.activeBooking;
         }
       },
-      error: () => {
+      error: (err) => {
         this.loading = false;
+        if (isOfflineNoCopy(err)) { this.bookings = []; this.offlineNoCopy = true; }
       }
     });
   }
@@ -292,7 +316,7 @@ export class BookingsComponent implements OnInit, OnDestroy {
    *  since the page loaded), so it is fetched fresh and swapped in. */
   jumpTo(target: Ticket) {
     this.openPanel(target);
-    if (!target._id) return;
+    if (!target._id || this.asOf) return;
     this.boxOfficeService.getTicketById(target._id).subscribe({
       next: (fresh) => {
         if (!fresh?._id) return;

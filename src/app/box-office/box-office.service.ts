@@ -3,6 +3,11 @@ import { Gender, PassCategory, Shopcart, Ticket } from "../models/ticket.model";
 import { HttpClient, HttpParams } from "@angular/common/http";
 import { AuthService } from "../core/auth.service";
 import { environment } from "src/environments/environment.development";
+import { Observable } from "rxjs";
+import { Cached, OfflineCacheService } from "../core/offline/offline-cache.service";
+
+/** PWA P3-6: key prefix of the event's saved bookings ("boxoffice:tickets:<eventId>"). */
+export const BOX_OFFICE_COPY_PREFIX = 'boxoffice:tickets';
 
 export interface BulkUploadResult {
     message: string;
@@ -223,7 +228,7 @@ export interface BoxOfficeStatus {
 export class BoxOfficeService {
     url = environment.URL;
 
-    constructor(private http: HttpClient, private authService: AuthService) { }
+    constructor(private http: HttpClient, private authService: AuthService, private cache: OfflineCacheService) { }
 
     // ── Box Office open / closed on the Venue Map (2026-11-04): lives on the event's
     //    one Box Office pin. Changing it: the Box Office TL and DEV/DIR/ADMIN. ──
@@ -292,6 +297,20 @@ export class BoxOfficeService {
         return this.http.get<[Ticket]>(this.url + "/box-office/getalltickets", {
             params: new HttpParams().set('eventId', eventId)
         });
+    }
+
+    /**
+     * PWA P3-6: the event's bookings, saved on this device (network-first:
+     * live when online; the saved copy when offline / no answer). Removed on
+     * logout, session expiry and 3 days after the event.
+     */
+    getAllTicketsSaved(eventId: string): Observable<Cached<Ticket[]>> {
+        return this.cache.cachedGet<Ticket[]>(`${BOX_OFFICE_COPY_PREFIX}:${eventId}`, this.getAllTickets(eventId) as Observable<Ticket[]>);
+    }
+
+    /** PWA P3-6: the saved bookings of an event (null = none on this device). */
+    savedTickets(eventId: string): Promise<Cached<Ticket[]> | null> {
+        return this.cache.peek<Ticket[]>(`${BOX_OFFICE_COPY_PREFIX}:${eventId}`);
     }
 
     getTicketById(ticketId: string) {

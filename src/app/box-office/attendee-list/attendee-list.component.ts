@@ -8,6 +8,7 @@ import { BandHistoryEntry, BoxOfficeService } from '../box-office.service';
 import { AccomodationService, StayView, TentAllocationResult } from '../../accomodation/accomodation.service';
 import { NotificationService } from '../../core/notification.service';
 import { AuthService } from '../../core/auth.service';
+import { ConnectionService } from '../../core/offline/connection.service';
 import { hasExtraBed, isFestivalPass, isTentPass as isTentPassItem, passDisplayName } from '../box-office.utils';
 import { GateFeedbackService } from '../../core/gate-feedback.service';
 import { FESTIVAL, STAY, ADDON } from '../../core/pass-categories';
@@ -51,6 +52,21 @@ export class AttendeeListComponent implements OnChanges {
    * per explicit request; Booking Found (gate-day check-in) doesn't need it.
    */
   @Input() allowEdit = false;
+  /**
+   * PWA P3-6: the booking comes from the copy saved on this device (no
+   * connection). Every action is disabled: Admit and the rest need the server.
+   */
+  @Input() offline = false;
+  readonly OFFLINE_ACTION = 'Admit needs a connection';
+
+  /**
+   * PWA P3-6: actions are off while the booking is the saved copy OR the
+   * device has no connection (a page opened online and then gone offline
+   * still shows live data, but nothing can be sent).
+   */
+  get actionsOff(): boolean {
+    return this.offline || this.connection?.state === 'offline';
+  }
   /** Allocate Tent: a linked booking's Booking ID was tapped (the host page moves to it). */
   @Output() openBooking = new EventEmitter<string>();
 
@@ -73,7 +89,8 @@ export class AttendeeListComponent implements OnChanges {
     private notificationService: NotificationService,
     private dialog: MatDialog,
     private gateFeedback: GateFeedbackService,
-    private authService: AuthService
+    private authService: AuthService,
+    private connection: ConnectionService
   ) { }
 
   ngOnChanges(changes: SimpleChanges) {

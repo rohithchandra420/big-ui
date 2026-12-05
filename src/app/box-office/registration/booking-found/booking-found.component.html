@@ -7,8 +7,14 @@
   <app-section-header></app-section-header>
 </div>
 
+<!-- PWA P3-6: from the copy saved on this device -->
+<app-offline-asof [mode]="asOf ? (offline ? 'offline' : 'failed') : null" [asOf]="asOf" retryText="Open the booking again when the connection is back."></app-offline-asof>
+<div class="alert aw" *ngIf="ticket && qrUnchecked" role="status">
+  <b>QR not checked offline.</b> Make sure the person matches the booking. Use the backup device to Admit.
+</div>
 <div class="alert ai" *ngIf="ticket">Parent booking found — {{ ticket.reference ? 'Booking ID ' + ticket.reference : 'Ticket #' + ticket.order_id }}</div>
-<div class="alert ad" *ngIf="notFound">Booking not found.</div>
+<div class="alert ad" *ngIf="notFound && !notSavedOffline">Booking not found.</div>
+<div class="alert ad" *ngIf="notSavedOffline" role="status">This booking is not in the copy saved on this device. It may be newer than the copy — try again when online.</div>
 
 <div class="card" *ngIf="ticket">
   <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
@@ -27,11 +33,14 @@
   <div class="divider"></div>
   <div class="section-lbl">Attendees under this booking</div>
 
-  <app-attendee-list [ticket]="ticket" [allowEdit]="true" (openBooking)="openBooking($event)"></app-attendee-list>
+  <app-attendee-list [ticket]="ticket" [allowEdit]="true" [offline]="!!asOf || offline" (openBooking)="openBooking($event)"></app-attendee-list>
 
-  <div class="divider"></div>
-  <app-email-actions [ticket]="ticket"></app-email-actions>
-  <app-email-history [ticketId]="ticket._id"></app-email-history>
+  <!-- P3-6: emails need a connection — hidden while the booking is the saved copy -->
+  <ng-container *ngIf="!asOf && !offline">
+    <div class="divider"></div>
+    <app-email-actions [ticket]="ticket"></app-email-actions>
+    <app-email-history [ticketId]="ticket._id"></app-email-history>
+  </ng-container>
 
   <div class="btn-row">
     <button class="btn-ghost" (click)="goBack()">Back</button>

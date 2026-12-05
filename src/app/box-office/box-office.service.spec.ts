@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 
-import { BoxOfficeService } from './box-office.service';
+import { BOX_OFFICE_COPY_PREFIX, BoxOfficeService } from './box-office.service';
+import { EVENT_COPY_PREFIXES } from '../core/offline/offline-cache.service';
 import { AuthService } from '../core/auth.service';
 import { NotificationService } from '../core/notification.service';
 import { Shopcart, Ticket } from '../models/ticket.model';
@@ -33,6 +34,20 @@ describe('BoxOfficeService', () => {
     });
 
     afterEach(() => httpMock.verify());
+
+    it('getAllTicketsSaved() (P3-6) reads the same route and marks the answer live', () => {
+        let got: any;
+        service.getAllTicketsSaved('evt1').subscribe(c => got = c);
+        const req = httpMock.expectOne(r => r.url === '/api/box-office/getalltickets');
+        expect(req.request.params.get('eventId')).toBe('evt1');
+        req.flush([]);
+        expect(got.data).toEqual([]);
+        expect(got.fromCache).toBeFalse();
+    });
+
+    it('the saved bookings are swept 3 days after the event like the other per-event copies', () => {
+        expect(EVENT_COPY_PREFIXES).toContain(BOX_OFFICE_COPY_PREFIX);
+    });
 
     it('getAllTickets() sends eventId as a GET query param to /api/box-office/getalltickets', () => {
         service.getAllTickets('evt1').subscribe();
