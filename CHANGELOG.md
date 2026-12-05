@@ -15,6 +15,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.92.0] - 2026-12-05
+
+### Changed
+- Bulk Upload: the Box Office Team Lead and people with Box Office Manage can create a missing pass type right there, like Directors and Admins (External Booking Import and the sales system panel follow the server). Editing pass types stays in Admin › Events.
+
+---
+
 ## [1.91.0] - 2026-12-05
 
 ### Added
