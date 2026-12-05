@@ -15,6 +15,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.91.0] - 2026-12-05
+
+### Added
+- Backup gate phones (PWA Phase 4). On Registration, a Box Office Team Lead, someone with Box Office Manage, or a Director / Admin / Developer turns on "Backup gate" for the phone in their hand. The card lists the backup phones on now, out of the event's limit; when all are in use it offers to switch one off in its place. Any of them can also be switched off from there.
+- A backup phone shows a green "This phone is the backup gate" banner on Registration and Booking Found. While online it saves the bookings and wrist band list every 5 minutes and shows how fresh they are.
+- With no connection, a backup phone can still Admit, Link band and Replace band. Admit first asks staff to check the person's ID matches the booking name, then the band scan as usual. The band is checked against the saved list (already used, replaced, the person's own band). The change shows at once as "Saved · sends when online" and is sent when the connection is back, after a short random wait so several backup phones don't all send at the same moment.
+- Other phones with no connection say "Gate offline" and name the backup phones to use.
+- "Possible duplicate entries" on Registration (red count, same Box Office leads): when two phones admitted the same person or used the same band, the first one is kept; the list shows both sides with bands, times and who, an "Open booking" button to check the person or replace the band, and each can be marked Resolved. A phone whose saved action clashed says so.
+- Admin › Events: "Backup gate phones" (1–10, default 3).
+- Wrist band scanner (Admit, Link band, Replace band): "Can't scan? Type the band code" — a typed code or band link is checked exactly like a scan (online, or against the saved list on a backup phone offline).
+
+### Still online only
+- Fill at the Counter and tent allocation (tent allocation offline needs the business team's input first).
+
+---
+
 ## [1.90.0] - 2026-12-05
 
 ### Added

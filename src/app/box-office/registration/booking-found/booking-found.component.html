@@ -9,8 +9,10 @@
 
 <!-- PWA P3-6: from the copy saved on this device -->
 <app-offline-asof [mode]="asOf ? (offline ? 'offline' : 'failed') : null" [asOf]="asOf" retryText="Open the booking again when the connection is back."></app-offline-asof>
+<!-- PWA Phase 4: backup gate banner, or which phones are backups when offline -->
+<app-backup-gate [showSwitch]="false"></app-backup-gate>
 <div class="alert aw" *ngIf="ticket && qrUnchecked" role="status">
-  <b>QR not checked offline.</b> Make sure the person matches the booking. Use the backup device to Admit.
+  <b>QR not checked offline.</b> Make sure the person matches the booking{{ isBackup ? '' : '. Use a backup phone to Admit' }}.
 </div>
 <div class="alert ai" *ngIf="ticket">Parent booking found — {{ ticket.reference ? 'Booking ID ' + ticket.reference : 'Ticket #' + ticket.order_id }}</div>
 <div class="alert ad" *ngIf="notFound && !notSavedOffline">Booking not found.</div>

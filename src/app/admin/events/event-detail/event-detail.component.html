@@ -162,6 +162,13 @@
           <p class="field-hint">Only <strong>Active</strong> events are visible to TL/VOL — Draft and Archived are admin-only.</p>
         </div>
 
+        <!-- PWA Phase 4: how many phones may be a backup gate at once -->
+        <div class="field">
+          <label for="ev-backup-limit">Backup gate phones</label>
+          <input id="ev-backup-limit" type="number" inputmode="numeric" min="1" max="10" step="1" formControlName="backupGateLimit" />
+          <p class="field-hint">Phones that can Admit with no connection at the same time (1–10). More phones = more copies of the guest list on phones.</p>
+        </div>
+
         <div class="divider"></div>
         <div class="section-lbl">Ticket email</div>
         <p class="field-hint" style="margin-top: 0;">

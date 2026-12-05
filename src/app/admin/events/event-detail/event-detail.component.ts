@@ -40,7 +40,9 @@ export class EventDetailComponent implements OnInit {
     emailIntro: new FormControl('', Validators.maxLength(2000)),
     // Early Check-In EC2 — the email with the one-time link (empty = default).
     checkinSubject: new FormControl('', Validators.maxLength(200)),
-    checkinIntro: new FormControl('', Validators.maxLength(2000))
+    checkinIntro: new FormControl('', Validators.maxLength(2000)),
+    // PWA Phase 4: backup gate phones allowed at once (1–10, default 3).
+    backupGateLimit: new FormControl<number | null>(3, [Validators.required, Validators.min(1), Validators.max(10), Validators.pattern(/^\d+$/)])
   });
 
   // New pass type form, shown in the pass type slide panel (ui 1.69.0; was
@@ -178,7 +180,8 @@ export class EventDetailComponent implements OnInit {
       emailSubject: this.detail.ticketEmail?.subject || '',
       emailIntro: this.detail.ticketEmail?.intro || '',
       checkinSubject: this.detail.checkinEmail?.subject || '',
-      checkinIntro: this.detail.checkinEmail?.intro || ''
+      checkinIntro: this.detail.checkinEmail?.intro || '',
+      backupGateLimit: this.detail.backupGateLimit ?? 3
     });
     this.editMode = true;
   }
@@ -238,7 +241,7 @@ export class EventDetailComponent implements OnInit {
   private doSave() {
     if (!this.detail || this.saving) return;
     this.saving = true;
-    const { name, description, startDate, endDate, status, emailSubject, emailIntro, checkinSubject, checkinIntro } = this.editForm.value;
+    const { name, description, startDate, endDate, status, emailSubject, emailIntro, checkinSubject, checkinIntro, backupGateLimit } = this.editForm.value;
     this.eventService.updateEvent(this.detail._id, {
       name: name!.trim(),
       description: description || '',
@@ -246,7 +249,8 @@ export class EventDetailComponent implements OnInit {
       endDate: endDate || undefined,
       status: status || undefined,
       ticketEmail: { subject: (emailSubject || '').trim(), intro: (emailIntro || '').trim() },
-      checkinEmail: { subject: (checkinSubject || '').trim(), intro: (checkinIntro || '').trim() }
+      checkinEmail: { subject: (checkinSubject || '').trim(), intro: (checkinIntro || '').trim() },
+      backupGateLimit: Number(backupGateLimit) || 3
     }).subscribe({
       next: () => {
         this.saving = false;

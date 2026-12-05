@@ -45,3 +45,11 @@ mat-dialog-actions {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Band mode: type the band code when it won't scan. App field markup
+   (div.field > label + input); sits above the scanner's own layers so the
+   whole row takes taps. */
+.band-typed { position: relative; z-index: 2; margin: 12px 0 0; }
+.band-typed-row { display: flex; gap: 8px; align-items: stretch; }
+.band-typed-row input { flex: 1; min-width: 0; }
+.band-typed-btn { flex: 0 0 auto; white-space: nowrap; padding: 7px 16px; cursor: pointer; }

@@ -1,3 +1,4 @@
+import { BACKUP_GATE_STUB_PROVIDER } from '../backup-gate.testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
@@ -59,6 +60,7 @@ describe('AttendeeListComponent', () => {
     TestBed.configureTestingModule({
       declarations: [AttendeeListComponent],
       providers: [
+        BACKUP_GATE_STUB_PROVIDER,
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: AccomodationService, useValue: accomodationServiceSpy },
         { provide: NotificationService, useValue: notificationSpy },

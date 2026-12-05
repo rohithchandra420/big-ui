@@ -1,3 +1,4 @@
+import { BACKUP_GATE_STUB_PROVIDER } from '../backup-gate.testing';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -92,6 +93,7 @@ describe('BookingsComponent', () => {
       declarations: [BookingsComponent, AppSelectComponent, AppOptionComponent, MultiSelectComponent],
       imports: [FormsModule, MatMenuModule, NoopAnimationsModule],
       providers: [
+        BACKUP_GATE_STUB_PROVIDER,
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: AuthService, useValue: { currentUser: null } },
         { provide: Router, useValue: routerSpy },

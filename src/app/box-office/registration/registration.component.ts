@@ -12,7 +12,8 @@ import { GateFeedbackService } from '../../core/gate-feedback.service';
 import { ConnectionService } from '../../core/offline/connection.service';
 import { isOfflineNoCopy } from '../../core/offline/offline-cache.service';
 import { searchTicketsOffline, ticketForQr } from '../lookup-offline';
-import { Subscription, distinctUntilChanged } from 'rxjs';
+import { Subscription, distinctUntilChanged, skip } from 'rxjs';
+import { BackupGateService } from '../backup-gate.service';
 
 @Component({
   selector: 'app-registration',
@@ -54,7 +55,8 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     private eventService: EventService,
     public gateFeedback: GateFeedbackService,
     private auth: AuthService,
-    private connection: ConnectionService
+    private connection: ConnectionService,
+    private backupGate: BackupGateService
   ) { }
 
   /** PWA P3-6: no connection — look-ups use the saved copy, Spot Registration is off. */
@@ -75,6 +77,19 @@ export class RegistrationComponent implements OnInit, OnDestroy {
       const ev = this.eventService.currentActiveEvent;
       if (state !== 'offline' && ev && (this.bookingsAsOf || this.offlineNoCopy)) this.loadBookings(ev._id);
     }));
+    // PWA Phase 4: a backup phone saved an offline admit, or refreshed its copy — show it.
+    this.sub.add(this.backupGate.changed$.pipe(skip(1)).subscribe(() => this.loadSavedCopy()));
+  }
+
+  /** PWA Phase 4: re-read the bookings saved on this phone (counts and offline look-ups). */
+  private async loadSavedCopy() {
+    const ev = this.eventService.currentActiveEvent;
+    if (!ev) return;
+    const saved = await this.boxOfficeService.savedTickets(ev._id);
+    if (!saved) return;
+    this.bookings = saved.data || [];
+    this.chipCache.clear();
+    if (this.offline) this.bookingsAsOf = saved.asOf;
   }
 
   ngOnDestroy() {

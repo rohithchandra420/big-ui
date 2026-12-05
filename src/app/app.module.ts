@@ -59,6 +59,7 @@ import { CounterFormComponent } from './box-office/registration/counter-form/cou
 import { BoxOfficeQrscannerPopupComponent } from './box-office/registration/qrscanner-popup/qrscanner-popup.component';
 import { AllocateTentComponent } from './box-office/registration/allocate-tent/allocate-tent.component';
 import { AttendeeListComponent } from './box-office/attendee-list/attendee-list.component';
+import { BackupGateComponent } from './box-office/backup-gate/backup-gate.component';
 import { TicketEditFormComponent } from './box-office/ticket-edit-form/ticket-edit-form.component';
 import { SpotRegistrationComponent } from './box-office/registration/spot-registration/spot-registration.component';
 import { BulkUploadComponent } from './box-office/bookings/bulk-upload/bulk-upload.component';
@@ -177,6 +178,7 @@ LOAD_WASM().subscribe()
     BoxOfficeQrscannerPopupComponent,
     AllocateTentComponent,
     AttendeeListComponent,
+    BackupGateComponent,
     TicketEditFormComponent,
     SpotRegistrationComponent,
     BulkUploadComponent,

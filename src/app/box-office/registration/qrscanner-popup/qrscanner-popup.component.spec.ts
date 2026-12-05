@@ -267,6 +267,36 @@ describe('BoxOfficeQrscannerPopupComponent — band mode', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith({ raw: 'https://wallet.example/p?eventid=E&tagid=T1', code: 'E:T1' });
   });
 
+  it('a typed band code is checked exactly like a scan', () => {
+    boxOfficeSpy.lookupBand.and.returnValue(of({ state: 'unknown', code: 'BIG9:T100' } as any));
+    component.typedCode = '  BIG9:T100 ';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).toHaveBeenCalledWith('BIG9:T100');
+    expect(component.paused).toBeTrue();
+    expect(component.bandOk).toBeTrue();
+    component.confirmBand();
+    expect(dialogRefSpy.close).toHaveBeenCalledWith({ raw: 'BIG9:T100', code: 'BIG9:T100' });
+  });
+
+  it('an empty typed code does nothing; Scan again clears it', () => {
+    component.typedCode = '   ';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
+    component.typedCode = 'X';
+    spyOn<any>(component, 'startCamera');
+    component.scanBandAgain();
+    expect(component.typedCode).toBe('');
+  });
+
+  it('Phase 4: offline on a backup phone, the band is checked against the saved list', () => {
+    (component as any).connection = { state: 'offline' };
+    (component as any).offlineLookup = (raw: string) => ({ state: 'unknown', code: raw });
+    component.typedCode = 'BIG9:T200';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
+    expect(component.bandOk).toBeTrue();
+  });
+
   it('a band already on someone else cannot be used', () => {
     boxOfficeSpy.lookupBand.and.returnValue(of({ state: 'active', code: 'E:T1', owner: owner({ passId: 'other', name: 'Kabir Das', orderId: 77 }) } as any));
     scan('BAND-1');
