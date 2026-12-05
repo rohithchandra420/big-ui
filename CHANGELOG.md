@@ -15,6 +15,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.90.0] - 2026-12-05
+
+### Added
+- Venue Map offline (PWA Phase 3). Opening the Venue Map online saves the event's pins, areas, live statuses and the Workshop schedule on the device (removed on logout, when the session expires, and 3 days after the event). With no connection the map shows them with the red "Offline copy · as of 10:42" bar; statuses (Mess Hall, Box Office, WASH, Medical Bay, tasks) are as of that time.
+- Map background offline: street and satellite tiles you have already looked at online are kept on the device (up to about 3,000 tiles, for 30 days). Areas never viewed show a plain background; pins and areas are still drawn.
+- With no connection, nothing on the map can be changed: adding or moving pins, drawing, editing, deleting, the boundary and KML import are turned off. A map opened online that loses its connection says so and stops editing too.
+- The once-a-minute refresh pauses while offline; back online, the map loads the latest on its own.
+
 ## [1.89.0] - 2026-12-05
 
 ### Added

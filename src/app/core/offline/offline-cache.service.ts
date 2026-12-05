@@ -33,7 +33,9 @@ export const EVENT_COPY_DAYS = 3;
 /** Prefixes of per-event copies swept by expireEventCopies() (key "<prefix>:<eventId>…"). */
 export const EVENT_COPY_PREFIXES = ['workshop:door-list', 'workshop:lists', 'hospitality:desk-list',
   // P3-6: the event's bookings on Box Office devices (BOX_OFFICE_COPY_PREFIX).
-  'boxoffice:tickets'];
+  'boxoffice:tickets',
+  // P3-7: the Venue Map (VENUE_MAP_COPY_PREFIXES) and the Workshop schedule it shows.
+  'venuemap:locations', 'venuemap:areas', 'venuemap:status', 'workshop:schedule'];
 
 /** No answer at all, or the server had trouble — keep showing the copy. */
 export function isNoAnswer(err: unknown): boolean {

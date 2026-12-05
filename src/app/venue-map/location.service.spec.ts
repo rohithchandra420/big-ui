@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { LocationService } from './location.service';
+import { LocationService, VENUE_MAP_COPY_PREFIXES } from './location.service';
+import { EVENT_COPY_PREFIXES, OfflineCacheService } from '../core/offline/offline-cache.service';
+import { map } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 describe('LocationService', () => {
@@ -9,7 +11,7 @@ describe('LocationService', () => {
   const url = environment.URL;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HttpClientTestingModule] });
+    TestBed.configureTestingModule({ imports: [HttpClientTestingModule], providers: [{ provide: OfflineCacheService, useValue: {} }] });
     service = TestBed.inject(LocationService);
     http = TestBed.inject(HttpTestingController);
   });
@@ -60,5 +62,42 @@ describe('LocationService', () => {
     const d = service.myDepartments();
     http.expectOne(`${url}/department/mine`).flush([{ _id: 'd1', name: 'Ops' }]);
     expect(await d).toEqual([{ _id: 'd1', name: 'Ops' }]);
+  });
+});
+
+describe('LocationService — saved for offline (PWA P3-7)', () => {
+  let service: LocationService;
+  let http: HttpTestingController;
+  const keys: string[] = [];
+  const url = environment.URL;
+
+  beforeEach(() => {
+    keys.length = 0;
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [{ provide: OfflineCacheService, useValue: {
+        cachedGet: (key: string, req: any) => { keys.push(key); return req.pipe(map(data => ({ data, asOf: new Date(), fromCache: false }))); }
+      } }]
+    });
+    service = TestBed.inject(LocationService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('saves pins, areas and the live status per event', async () => {
+    const p1 = service.listSaved('ev1');
+    http.expectOne(`${url}/locations?event=ev1`).flush({ locations: [], canAdd: false, canImport: false });
+    const p2 = service.listAreasSaved('ev1');
+    http.expectOne(`${url}/areas?event=ev1`).flush({ areas: [], canDraw: false, canDrawBoundary: false });
+    const p3 = service.statusSaved('ev1');
+    http.expectOne(`${url}/map/status?event=ev1`).flush({ areas: {}, locations: {} });
+    expect((await p1).data.locations).toEqual([]);
+    expect((await p2).data.areas).toEqual([]);
+    expect((await p3).fromCache).toBeFalse();
+    expect(keys).toEqual(['venuemap:locations:ev1', 'venuemap:areas:ev1', 'venuemap:status:ev1']);
+  });
+
+  it('the saved map is swept 3 days after the event like the other per-event copies', () => {
+    for (const p of [...VENUE_MAP_COPY_PREFIXES, 'workshop:schedule']) expect(EVENT_COPY_PREFIXES).toContain(p);
   });
 });
