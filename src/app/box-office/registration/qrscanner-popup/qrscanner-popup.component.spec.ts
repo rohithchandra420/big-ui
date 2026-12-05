@@ -3,7 +3,8 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 
-import { BoxOfficeQrscannerPopupComponent, SCAN_MAX_RETRIES, SCAN_RETRY_DELAY_MS } from './qrscanner-popup.component';
+import { BAND_OFFLINE_MESSAGE, BoxOfficeQrscannerPopupComponent, SCAN_MAX_RETRIES, SCAN_RETRY_DELAY_MS } from './qrscanner-popup.component';
+import { ConnectionService } from '../../../core/offline/connection.service';
 import { BoxOfficeService } from '../../box-office.service';
 import { GateFeedbackService } from '../../../core/gate-feedback.service';
 
@@ -266,6 +267,36 @@ describe('BoxOfficeQrscannerPopupComponent — band mode', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith({ raw: 'https://wallet.example/p?eventid=E&tagid=T1', code: 'E:T1' });
   });
 
+  it('a typed band code is checked exactly like a scan', () => {
+    boxOfficeSpy.lookupBand.and.returnValue(of({ state: 'unknown', code: 'BIG9:T100' } as any));
+    component.typedCode = '  BIG9:T100 ';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).toHaveBeenCalledWith('BIG9:T100');
+    expect(component.paused).toBeTrue();
+    expect(component.bandOk).toBeTrue();
+    component.confirmBand();
+    expect(dialogRefSpy.close).toHaveBeenCalledWith({ raw: 'BIG9:T100', code: 'BIG9:T100' });
+  });
+
+  it('an empty typed code does nothing; Scan again clears it', () => {
+    component.typedCode = '   ';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
+    component.typedCode = 'X';
+    spyOn<any>(component, 'startCamera');
+    component.scanBandAgain();
+    expect(component.typedCode).toBe('');
+  });
+
+  it('Phase 4: offline on a backup phone, the band is checked against the saved list', () => {
+    (component as any).connection = { state: 'offline' };
+    (component as any).offlineLookup = (raw: string) => ({ state: 'unknown', code: raw });
+    component.typedCode = 'BIG9:T200';
+    component.checkTyped();
+    expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
+    expect(component.bandOk).toBeTrue();
+  });
+
   it('a band already on someone else cannot be used', () => {
     boxOfficeSpy.lookupBand.and.returnValue(of({ state: 'active', code: 'E:T1', owner: owner({ passId: 'other', name: 'Kabir Das', orderId: 77 }) } as any));
     scan('BAND-1');
@@ -368,5 +399,82 @@ describe('BoxOfficeQrscannerPopupComponent — raw mode (Workshops lists and doo
     expect(stop).toHaveBeenCalled();
     expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
     expect(feedbackSpy.found).not.toHaveBeenCalled();
+  });
+});
+
+describe('BoxOfficeQrscannerPopupComponent — offline (PWA P3-6)', () => {
+  let component: BoxOfficeQrscannerPopupComponent;
+  let boxOfficeSpy: jasmine.SpyObj<BoxOfficeService>;
+  let dialogRefSpy: jasmine.SpyObj<MatDialogRef<BoxOfficeQrscannerPopupComponent>>;
+  let feedbackSpy: jasmine.SpyObj<GateFeedbackService>;
+  const connection = { state: 'offline' as string };
+  const ID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+  const ticketQr = JSON.stringify({ _id: ID, oid: 7, tid: 'x', sig: 'abc' });
+  const scan = (value: string) => component.onEvent([{ value } as any], { stop: jasmine.createSpy('stop') });
+
+  beforeEach(async () => {
+    connection.state = 'offline';
+    boxOfficeSpy = jasmine.createSpyObj('BoxOfficeService', ['verifyQr', 'lookupBand']);
+    dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
+    feedbackSpy = jasmine.createSpyObj('GateFeedbackService', ['found', 'notFound', 'error', 'unlock']);
+    await TestBed.configureTestingModule({
+      declarations: [BoxOfficeQrscannerPopupComponent],
+      providers: [
+        { provide: BoxOfficeService, useValue: boxOfficeSpy },
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+        { provide: GateFeedbackService, useValue: feedbackSpy },
+        { provide: ConnectionService, useValue: connection }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).overrideTemplate(BoxOfficeQrscannerPopupComponent, '<div>{{ message }}</div>').compileComponents();
+    component = TestBed.createComponent(BoxOfficeQrscannerPopupComponent).componentInstance;
+  });
+
+  it('offline: a ticket QR closes with its booking id, marked unchecked, without calling the server', () => {
+    scan(ticketQr);
+    expect(boxOfficeSpy.verifyQr).not.toHaveBeenCalled();
+    expect(dialogRefSpy.close).toHaveBeenCalledWith({ ticketId: ID, qrUnchecked: true, raw: ticketQr });
+    expect(feedbackSpy.found).toHaveBeenCalledTimes(1);
+  });
+
+  it('offline: a band cannot be looked up — says to search by name', () => {
+    scan('https://wallet.example/p?eventid=E&tagid=T1');
+    expect(boxOfficeSpy.lookupBand).not.toHaveBeenCalled();
+    expect(component.message).toBe(BAND_OFFLINE_MESSAGE);
+    expect(dialogRefSpy.close).not.toHaveBeenCalled();
+    expect(feedbackSpy.notFound).toHaveBeenCalledTimes(1);
+  });
+
+  it('offline: JSON that is not a ticket QR is refused', () => {
+    scan('{"hello":1}');
+    expect(component.message).toBe('Not a BiG ticket QR code');
+    expect(dialogRefSpy.close).not.toHaveBeenCalled();
+  });
+
+  it('online but no answer after every retry: a ticket QR falls back to the saved copy', fakeAsync(() => {
+    connection.state = 'online';
+    boxOfficeSpy.verifyQr.and.returnValue(throwError(() => ({ status: 0 })));
+    scan(ticketQr);
+    tick(SCAN_RETRY_DELAY_MS * SCAN_MAX_RETRIES);
+    expect(boxOfficeSpy.verifyQr).toHaveBeenCalledTimes(1 + SCAN_MAX_RETRIES);
+    expect(dialogRefSpy.close).toHaveBeenCalledWith({ ticketId: ID, qrUnchecked: true, raw: ticketQr });
+  }));
+
+  it('raw mode (Workshops, Hospitality…) is not changed offline', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      declarations: [BoxOfficeQrscannerPopupComponent],
+      providers: [
+        { provide: BoxOfficeService, useValue: boxOfficeSpy },
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+        { provide: GateFeedbackService, useValue: feedbackSpy },
+        { provide: ConnectionService, useValue: connection },
+        { provide: MAT_DIALOG_DATA, useValue: { mode: 'raw' } }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).overrideTemplate(BoxOfficeQrscannerPopupComponent, '<div></div>').compileComponents();
+    component = TestBed.createComponent(BoxOfficeQrscannerPopupComponent).componentInstance;
+    scan('BAND-RAW');
+    expect(dialogRefSpy.close).toHaveBeenCalledWith('BAND-RAW');
   });
 });

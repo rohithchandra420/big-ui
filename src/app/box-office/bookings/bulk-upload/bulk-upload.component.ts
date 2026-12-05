@@ -8,7 +8,6 @@ import { NotificationService } from '../../../core/notification.service';
 import { EventService } from '../../../core/event.service';
 import { PassTypeCategory } from '../../../models/event.model';
 import { AuthService } from '../../../core/auth.service';
-import { TOP_ROLES } from '../../../core/reported-access';
 import { FESTIVAL, STAY, ADDON, PASS_CATEGORY_LABELS } from '../../../core/pass-categories';
 
 interface FilePreview {
@@ -102,12 +101,13 @@ export class BulkUploadComponent implements OnInit {
   ) { }
 
   /**
-   * Only top roles may create pass types (the server allows no one else).
-   * Anyone else who can open Bulk Upload is told to ask an admin first,
-   * instead of the upload failing half way.
+   * Who may create a missing pass type here (user-approved 2026-12-05): top
+   * roles, the Box Office Team Lead and box-office:manage — the same rule as
+   * the server. Anyone else is told to ask first, instead of the upload
+   * failing half way.
    */
   get canCreatePassTypes(): boolean {
-    return TOP_ROLES.includes(this.authService.user.value?.role || '');
+    return this.authService.canManageBoxOffice(this.authService.user.value);
   }
 
   /** Upload is blocked: unknown pass names this user can't create. */

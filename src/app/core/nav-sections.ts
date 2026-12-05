@@ -6,7 +6,7 @@
  * (Main — Dashboard, Billboard, SOS, Venue Map, My Department — stays a
  * sidebar group and is not listed here.)
  */
-export type SectionKey = 'box-office' | 'accommodation' | 'workshops' | 'music' | 'hospitality' | 'medical' | 'wash' | 'volunteers' | 'admin';
+export type SectionKey = 'box-office' | 'accommodation' | 'workshops' | 'music' | 'hospitality' | 'medical' | 'wash' | 'volunteers' | 'helpdesk' | 'admin';
 
 export interface NavTab {
   /** The route; also the tab's identity. */
@@ -108,13 +108,18 @@ export const NAV_SECTIONS: NavSection[] = [
     details: [],
   },
   {
+    // Announcements moved out of Admin (2026-12-05).
+    key: 'helpdesk', label: 'Helpdesk', icon: 'support_agent', prefix: '/helpdesk',
+    tabs: [{ path: '/helpdesk', label: 'Announcements', exact: true }],
+    details: [],
+  },
+  {
     key: 'admin', label: 'Admin', icon: 'admin_panel_settings', prefix: '/admin',
     tabs: [
       { path: '/admin/user', label: 'Users' },
       { path: '/admin/departments', label: 'Departments', exact: true },
       { path: '/admin/events', label: 'Events', exact: true },
       { path: '/admin/email-report', label: 'Email Report' },
-      { path: '/admin/announcements', label: 'Announcements' },
       { path: '/admin/public-page', label: 'Public Page' },
       { path: '/admin/uat-reset', label: 'UAT Reset' }, // UAT-RESET: remove before Production
     ],

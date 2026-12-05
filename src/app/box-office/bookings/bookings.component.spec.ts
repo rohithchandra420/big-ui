@@ -1,3 +1,4 @@
+import { BACKUP_GATE_STUB_PROVIDER } from '../backup-gate.testing';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +7,9 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { MatMenuModule } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { delay } from 'rxjs/operators';
+import { delay, map } from 'rxjs/operators';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ConnectionService } from '../../core/offline/connection.service';
 
 import { BookingsComponent } from './bookings.component';
 import { BoxOfficeService } from '../box-office.service';
@@ -52,9 +55,18 @@ describe('BookingsComponent', () => {
   let cardsOn: boolean;
   /** Phone width (phone toolbar instead of the filter bar), in either view. */
   let phoneOn: boolean;
+  /** PWA P3-6: the connection, and whether the list is the saved copy. */
+  let connectionStub: { state: string; state$: BehaviorSubject<string> };
+  let savedCopy: Date | null;
 
   beforeEach(async () => {
-    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getAllTickets', 'getTicketById', 'getPassTypes']);
+    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getAllTickets', 'getAllTicketsSaved', 'getTicketById', 'getPassTypes']);
+    // P3-6: the page reads through the saved-copy wrapper; the older tests keep
+    // driving getAllTickets, so the wrapper passes it through.
+    savedCopy = null;
+    boxOfficeServiceSpy.getAllTicketsSaved.and.callFake((id: string) => boxOfficeServiceSpy.getAllTickets(id).pipe(
+      map(data => ({ data: data as any, asOf: savedCopy || new Date(), fromCache: !!savedCopy }))) as any);
+    connectionStub = { state: 'online', state$: new BehaviorSubject<string>('online') };
     boxOfficeServiceSpy.getPassTypes.and.returnValue(of([]));
     boxOfficeServiceSpy.getAllTickets.and.returnValue(of(mockBookings as any));
     // Jumping to a linked booking re-reads it; by default the server sends nothing new.
@@ -81,6 +93,7 @@ describe('BookingsComponent', () => {
       declarations: [BookingsComponent, AppSelectComponent, AppOptionComponent, MultiSelectComponent],
       imports: [FormsModule, MatMenuModule, NoopAnimationsModule],
       providers: [
+        BACKUP_GATE_STUB_PROVIDER,
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: AuthService, useValue: { currentUser: null } },
         { provide: Router, useValue: routerSpy },
@@ -89,6 +102,7 @@ describe('BookingsComponent', () => {
         { provide: EmailService, useValue: { canSend: () => of(canSend), canSendTicket: () => of(canSend), canSendCustom: () => of(canSend), canSendCheckin: () => of(canSend) } },
         { provide: EmailDialogsService, useValue: emailDialogsSpy },
         { provide: EmailBatchTrackerService, useValue: { finished$: finished$.asObservable() } },
+        { provide: ConnectionService, useValue: connectionStub },
         { provide: ViewModeService, useValue: { cards: () => cardsOn, get isPhone() { return phoneOn; }, modeOf: () => 'table', setMode: () => {} } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
@@ -1052,6 +1066,61 @@ describe('BookingsComponent', () => {
         expect(component.appliedChips).toEqual([]);
         expect(component.searchTerm).toBe('priya');
       });
+    });
+  });
+
+  describe('offline (PWA P3-6)', () => {
+    const asOf = new Date(2026, 11, 5, 10, 42);
+    const showCopy = () => { savedCopy = asOf; connectionStub.state = 'offline'; activeEventSubject.next({ ...mockActiveEvent }); fixture.detectChanges(); };
+    const button = (text: string) => Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(b => b.textContent!.includes(text));
+
+    it('shows the saved copy with the offline bar', () => {
+      showCopy();
+      expect(component.asOf).toEqual(asOf);
+      expect(component.bookings.length).toBe(mockBookings.length);
+      expect(fixture.nativeElement.querySelector('app-offline-asof')).not.toBeNull();
+    });
+
+    it('turns off Export and Import while showing the copy', () => {
+      showCopy();
+      expect(button('Export')?.disabled).toBeTrue();
+      expect(button('Import')?.disabled).toBeTrue();
+    });
+
+    it('does not re-read a booking from the server while showing the copy', () => {
+      showCopy();
+      component.jumpTo(mockBookings[0]);
+      expect(boxOfficeServiceSpy.getTicketById).not.toHaveBeenCalled();
+    });
+
+    it('live list but the device went offline: Export and Import are off, the panel is read-only', () => {
+      connectionStub.state = 'offline';
+      fixture.detectChanges();
+      expect(component.asOf).toBeNull();
+      expect(component.changesOff).toBeTrue();
+      expect(button('Export')?.disabled).toBeTrue();
+      expect(button('Import')?.disabled).toBeTrue();
+    });
+
+    it('offline with nothing saved: says so', () => {
+      boxOfficeServiceSpy.getAllTickets.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 0, statusText: 'Offline', error: 'offline-no-copy' })));
+      activeEventSubject.next({ ...mockActiveEvent });
+      fixture.detectChanges();
+      expect(component.offlineNoCopy).toBeTrue();
+      expect(fixture.nativeElement.textContent).toContain('Bookings not available offline yet');
+    });
+
+    it('loads the live list when the connection comes back', () => {
+      showCopy();
+      savedCopy = null;
+      boxOfficeServiceSpy.getAllTickets.calls.reset();
+      connectionStub.state = 'online';
+      connectionStub.state$.next('offline');
+      connectionStub.state$.next('online');
+      expect(boxOfficeServiceSpy.getAllTickets).toHaveBeenCalled();
+      expect(component.asOf).toBeNull();
     });
   });
 });

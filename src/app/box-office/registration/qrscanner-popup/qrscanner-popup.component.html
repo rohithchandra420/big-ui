@@ -9,6 +9,16 @@
   </div>
 
   <p *ngIf="action.isLoading" class="scan-loading">Loading camera…</p>
+
+  <!-- Band won't scan (or no camera): type its code; checked the same way as a scan -->
+  <form class="field band-typed" *ngIf="mode === 'band' && !paused" (ngSubmit)="checkTyped()">
+    <label for="band-typed">Can't scan? Type the band code</label>
+    <div class="band-typed-row">
+      <input #typedInput id="band-typed" name="bandTyped" type="text" maxlength="500" autocomplete="off" autocapitalize="characters"
+             [(ngModel)]="typedCode" placeholder="e.g. BIG9:T100 or the band's link">
+      <button type="submit" class="btn-cta band-typed-btn" (click)="typedCode.trim() || typedInput.focus()">Check</button>
+    </div>
+  </form>
   <p *ngIf="paused && !band && !message" class="scan-loading">Checking the band…</p>
   <div class="alert scan-msg" [class.ad]="!isError" [class.aw]="isError" *ngIf="message" role="alert">{{ message }}</div>
 

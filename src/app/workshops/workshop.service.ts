@@ -53,6 +53,12 @@ export class WorkshopService {
 
   // ── Planner (W4) ─────────────────────────────────────────
 
+  /** PWA P3-7: the schedule saved on the device for the Venue Map offline (network-first). */
+  getScheduleSaved(eventId: string): Promise<Cached<WorkshopSchedule>> {
+    return firstValueFrom(this.cache.cachedGet(`workshop:schedule:${eventId}`,
+      this.http.get<WorkshopSchedule>(this.url + '/schedule', { params: { event: eventId } })));
+  }
+
   getSchedule(eventId: string): Promise<WorkshopSchedule> {
     return firstValueFrom(this.http.get<WorkshopSchedule>(this.url + '/schedule', { params: { event: eventId } }));
   }

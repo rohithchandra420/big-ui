@@ -42,6 +42,8 @@ export interface EventItem {
   /** Sales system sync (I3 / I4): the ONE event that bookings from the sales
    *  system go into. Top roles switch it in Admin › Events. */
   salesSync?: boolean;
+  /** PWA Phase 4: backup gate phones allowed at once (1–10; default 3). */
+  backupGateLimit?: number;
 }
 
 // Response shape of GET /admin/events/:id — the plain EventItem plus its

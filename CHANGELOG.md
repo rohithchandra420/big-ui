@@ -15,6 +15,55 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.93.0] - 2026-12-05
+
+### Changed
+- Announcements moved out of Admin into its own sidebar section, **Helpdesk**. Same people see it as before (top roles and the Helpdesk team). The old Admin › Announcements address still opens it.
+- Dashboard: the Announcements link opens the Helpdesk page.
+
+---
+
+## [1.92.0] - 2026-12-05
+
+### Changed
+- Bulk Upload: the Box Office Team Lead and people with Box Office Manage can create a missing pass type right there, like Directors and Admins (External Booking Import and the sales system panel follow the server). Editing pass types stays in Admin › Events.
+
+---
+
+## [1.91.0] - 2026-12-05
+
+### Added
+- Backup gate phones (PWA Phase 4). On Registration, a Box Office Team Lead, someone with Box Office Manage, or a Director / Admin / Developer turns on "Backup gate" for the phone in their hand. The card lists the backup phones on now, out of the event's limit; when all are in use it offers to switch one off in its place. Any of them can also be switched off from there.
+- A backup phone shows a green "This phone is the backup gate" banner on Registration and Booking Found. While online it saves the bookings and wrist band list every 5 minutes and shows how fresh they are.
+- With no connection, a backup phone can still Admit, Link band and Replace band. Admit first asks staff to check the person's ID matches the booking name, then the band scan as usual. The band is checked against the saved list (already used, replaced, the person's own band). The change shows at once as "Saved · sends when online" and is sent when the connection is back, after a short random wait so several backup phones don't all send at the same moment.
+- Other phones with no connection say "Gate offline" and name the backup phones to use.
+- "Possible duplicate entries" on Registration (red count, same Box Office leads): when two phones admitted the same person or used the same band, the first one is kept; the list shows both sides with bands, times and who, an "Open booking" button to check the person or replace the band, and each can be marked Resolved. A phone whose saved action clashed says so.
+- Admin › Events: "Backup gate phones" (1–10, default 3).
+- Wrist band scanner (Admit, Link band, Replace band): "Can't scan? Type the band code" — a typed code or band link is checked exactly like a scan (online, or against the saved list on a backup phone offline).
+
+### Still online only
+- Fill at the Counter and tent allocation (tent allocation offline needs the business team's input first).
+
+---
+
+## [1.90.0] - 2026-12-05
+
+### Added
+- Venue Map offline (PWA Phase 3). Opening the Venue Map online saves the event's pins, areas, live statuses and the Workshop schedule on the device (removed on logout, when the session expires, and 3 days after the event). With no connection the map shows them with the red "Offline copy · as of 10:42" bar; statuses (Mess Hall, Box Office, WASH, Medical Bay, tasks) are as of that time.
+- Map background offline: street and satellite tiles you have already looked at online are kept on the device (up to about 3,000 tiles, for 30 days). Areas never viewed show a plain background; pins and areas are still drawn.
+- With no connection, nothing on the map can be changed: adding or moving pins, drawing, editing, deleting, the boundary and KML import are turned off. A map opened online that loses its connection says so and stops editing too.
+- The once-a-minute refresh pauses while offline; back online, the map loads the latest on its own.
+
+## [1.89.0] - 2026-12-05
+
+### Added
+- Box Office lookup offline (PWA Phase 3). Opening Bookings or Registration online saves the event's bookings on the device (removed on logout, when the session expires, and 3 days after the event). With no connection, both pages show the saved bookings with the red "Offline copy · as of 10:42" bar.
+- Registration offline: Look Up searches the saved bookings by name, email, phone, order number, Booking ID or payment ID, the same way as online, and says the search used the copy on the device. If the connection drops during a Look Up, it searches the saved copy too.
+- Ticket QR offline: the booking opens from the saved copy with "QR not checked offline". The QR can only be fully checked online, so check the person matches the booking. A QR whose order number does not match its booking is not opened.
+- With no connection (a saved copy, or a page opened online that then lost its connection), bookings are read-only. Admit, Link / Replace Band, Fill at the Counter, Edit, Allocate / Vacate Tent and emails are turned off with "Admit needs a connection". Export, Import and Email on Bookings, and Spot Registration, are turned off too.
+- Wrist band scans need a connection: offline, the scanner says to search by name, email or phone instead.
+- Back online, both pages load the latest bookings on their own.
+
 ## [1.88.0] - 2026-12-01
 
 ### Added

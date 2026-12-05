@@ -1,0 +1,111 @@
+<ng-container *ngIf="state as s">
+  <div class="bkg">
+    <!-- This phone is a backup gate -->
+    <div class="bkg-banner" *ngIf="s.thisDevice" [class.bkg-off]="offline" role="status">
+      <span class="bkg-shield"><mat-icon class="ms-fill">shield</mat-icon></span>
+      <div class="bkg-banner-tx">
+        <b>{{ offline ? 'Backup gate · offline' : 'This phone is the backup gate' }}</b>
+        <span *ngIf="offline">
+          {{ copyAsOf ? 'Admitting from the copy of ' + (copyAsOf | date:'HH:mm') + '.' : 'No bands saved yet — open Registration once online.' }}
+          Admits are sent when back online.
+        </span>
+        <span *ngIf="!offline">
+          {{ copyAsOf ? 'Bookings and bands up to date · ' + (copyAsOf | date:'HH:mm') + ' (' + bandCount + ' bands)' : 'Saving bookings and bands…' }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Any other phone, offline: point to the backup phones -->
+    <div class="bkg-note" *ngIf="!s.thisDevice && offline && s.devices.length" role="note">
+      <mat-icon>cloud_off</mat-icon>
+      <span><b>Gate offline.</b> Admit on a backup phone: <b>{{ otherNames }}</b>.</span>
+    </div>
+
+    <!-- Switch card: Box Office Team Lead / Manage / top roles -->
+    <div class="bkg-card" *ngIf="showSwitch && s.canSwitch">
+      <div class="bkg-top">
+        <mat-icon class="ms-fill bkg-ic">shield</mat-icon>
+        <span class="bkg-ttl" id="bkg-ttl">Backup gate</span>
+        <button type="button" class="bkg-tg" role="switch" aria-labelledby="bkg-ttl"
+                [attr.aria-checked]="s.thisDevice" [class.on]="s.thisDevice"
+                [disabled]="busy || offline || (!s.running && !s.thisDevice)"
+                [title]="offline ? 'Needs a connection' : ''" (click)="toggle()"></button>
+      </div>
+      <p class="bkg-p" *ngIf="!s.running">This event has ended.</p>
+      <p class="bkg-p" *ngIf="s.running && !s.thisDevice">
+        Let this phone Admit during a network outage. <b>{{ s.devices.length }} of {{ s.limit }}</b> backup phones in use.
+      </p>
+      <p class="bkg-p" *ngIf="s.thisDevice">On until you switch it off or the event ends. <b>{{ s.devices.length }} of {{ s.limit }}</b> in use.</p>
+
+      <div class="bkg-who" *ngFor="let d of s.devices; trackBy: trackDevice">
+        <mat-icon>smartphone</mat-icon>
+        <span class="bkg-who-tx"><b>{{ d.thisDevice ? 'This phone' : (d.name || 'A phone') + "'s phone" }}</b> · on since {{ d.onAt | date:'HH:mm' }}</span>
+        <button type="button" class="btn-ghost bkg-sm" *ngIf="!d.thisDevice" [disabled]="offline" (click)="switchOffOther(d)">Switch off</button>
+      </div>
+
+      <!-- All in use: pick one to switch off for this phone -->
+      <div class="bkg-full" *ngIf="full" role="alert">
+        <b>All {{ full.limit }} backup phones are in use.</b> Switch one off to use this phone instead:
+        <div class="bkg-who" *ngFor="let d of full.devices; trackBy: trackDevice">
+          <mat-icon>smartphone</mat-icon>
+          <span class="bkg-who-tx"><b>{{ (d.name || 'A phone') + "'s phone" }}</b> · on since {{ d.onAt | date:'HH:mm' }}</span>
+          <button type="button" class="btn-ghost bkg-sm" [disabled]="busy" (click)="useInstead(d)">Use this phone instead</button>
+        </div>
+        <button type="button" class="btn-ghost bkg-sm" (click)="full = null">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Possible duplicate entries (Manage group) -->
+    <button type="button" class="bkg-dups" *ngIf="showSwitch && s.canSwitch && s.openIssues" [disabled]="offline" (click)="openIssues()">
+      <mat-icon class="ms-fill">gpp_maybe</mat-icon>
+      {{ s.openIssues }} possible duplicate {{ s.openIssues === 1 ? 'entry' : 'entries' }}
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+
+  <app-slide-panel [open]="panelOpen" icon="gpp_maybe" title="Possible duplicate entries"
+                   subtitle="From backup phones · the first one is always kept" (closed)="closeIssues()">
+    <div class="bkg-panel">
+      <div class="bkg-chips">
+        <button type="button" class="toggle-chip" [class.on]="tab === 'open'" (click)="setTab('open')">Open ({{ counts.open }})</button>
+        <button type="button" class="toggle-chip" [class.on]="tab === 'resolved'" (click)="setTab('resolved')">Resolved ({{ counts.resolved }})</button>
+      </div>
+      <div class="bkg-empty" *ngIf="!loadingIssues && !issues.length">
+        {{ tab === 'open' ? 'Nothing to check.' : 'Nothing resolved yet.' }}
+      </div>
+      <div class="bkg-dup" *ngFor="let i of issues; trackBy: trackIssue" [class.bkg-done]="i.resolved">
+        <div class="bkg-dup-head">
+          <div class="bkg-dup-who">
+            <b>{{ i.pass?.name || 'Attendee' }}</b>
+            <span class="bkg-mut">{{ i.pass?.bookingId ? 'Booking ' + i.pass?.bookingId : (i.pass?.orderId != null ? 'Order ' + i.pass?.orderId : '') }}</span>
+          </div>
+          <span class="bkg-kind" [class.band]="kindOf(i).band">
+            <mat-icon>{{ kindOf(i).icon }}</mat-icon>{{ kindOf(i).label }}
+          </span>
+        </div>
+        <div class="bkg-sides">
+          <div class="bkg-side bkg-kept">
+            <span class="bkg-lbl">Kept (first)</span>
+            <span class="bkg-line">{{ where(i.kept) }}</span>
+            <span class="bkg-line bkg-code" *ngIf="bandLine(i, i.kept, true)">{{ bandLine(i, i.kept, true) }}</span>
+            <span class="bkg-mut" *ngIf="i.kept.at || i.kept.by">{{ i.kept.at ? (i.kept.at | date:'HH:mm') : '' }}{{ i.kept.at && i.kept.by ? ' · ' : '' }}{{ i.kept.by ? 'by ' + i.kept.by : '' }}</span>
+          </div>
+          <div class="bkg-side bkg-tried">
+            <span class="bkg-lbl">Not applied</span>
+            <span class="bkg-line">{{ where(i.tried) }}</span>
+            <span class="bkg-line bkg-code" *ngIf="bandLine(i, i.tried, false)">{{ bandLine(i, i.tried, false) }}</span>
+            <span class="bkg-mut" *ngIf="i.tried.at || i.tried.by">{{ i.tried.at ? (i.tried.at | date:'HH:mm') : '' }}{{ i.tried.at && i.tried.by ? ' · ' : '' }}{{ i.tried.by ? 'by ' + i.tried.by : '' }}</span>
+          </div>
+        </div>
+        <div class="bkg-act">
+          <!-- Open the booking to check the person / replace the band, then mark it Resolved -->
+          <button type="button" class="btn-secondary bkg-sm" *ngIf="i.pass?.ticketId" (click)="openBooking(i)">
+            <mat-icon>open_in_new</mat-icon>Open booking
+          </button>
+          <button type="button" class="btn-ghost bkg-sm" *ngIf="!i.resolved" (click)="resolve(i)">Resolved</button>
+          <span class="bkg-mut" *ngIf="i.resolved">Resolved {{ i.resolvedAt | date:'HH:mm' }}<ng-container *ngIf="i.resolvedBy"> by {{ i.resolvedBy }}</ng-container></span>
+        </div>
+      </div>
+    </div>
+  </app-slide-panel>
+</ng-container>
