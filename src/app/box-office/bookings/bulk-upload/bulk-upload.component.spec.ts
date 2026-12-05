@@ -46,7 +46,8 @@ describe('BulkUploadComponent', () => {
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: NotificationService, useValue: notificationSpy },
         { provide: EventService, useValue: eventServiceSpy },
-        { provide: AuthService, useValue: { user: userSubject } },
+        // canManageBoxOffice: top roles or box-office:manage here (the Box Office TL rule is AuthService's own).
+        { provide: AuthService, useValue: { user: userSubject, canManageBoxOffice: (u: any) => ['DEV', 'DIR', 'ADMIN'].includes(u?.role) || (u?.permissions || []).includes('box-office:manage') } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -308,7 +309,12 @@ describe('BulkUploadComponent', () => {
     });
   });
 
-  describe('a user who is not a top role', () => {
+  it('the Box Office Manage group (e.g. box-office:manage) may create missing pass types', () => {
+    userSubject.next({ _id: 'u3', role: 'VOL', permissions: ['box-office:manage'] });
+    expect(component.canCreatePassTypes).toBeTrue();
+  });
+
+  describe('a user outside the Box Office Manage group', () => {
     beforeEach(() => userSubject.next({ _id: 'u2', role: 'TL' }));
 
     it('is told to ask an admin, and Upload is blocked', () => {
