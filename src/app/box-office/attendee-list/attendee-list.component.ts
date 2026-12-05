@@ -15,6 +15,9 @@ import { FESTIVAL, STAY, ADDON } from '../../core/pass-categories';
 import {
   BandPurpose, BandScanResult, BoxOfficeQrscannerPopupComponent, QrScannerData
 } from '../registration/qrscanner-popup/qrscanner-popup.component';
+import { BackupGateService } from '../backup-gate.service';
+import { OfflineBandAction, lookupBandOffline, offlineBandRefusal } from '../backup-offline';
+import { ConfirmationService } from '../../shared/confirm-dialog/confirmation.service';
 
 /**
  * Shared attendee-row list with Admit / Band / Allocate Tent / Vacate / Fill at
@@ -67,6 +70,37 @@ export class AttendeeListComponent implements OnChanges {
   get actionsOff(): boolean {
     return this.offline || this.connection?.state === 'offline';
   }
+
+  /**
+   * PWA Phase 4: this phone is a backup gate with its band codes saved — with
+   * no connection, Admit / Link band / Replace band still work (saved, sent
+   * when back online). Everything else stays off.
+   */
+  get backupOffline(): boolean {
+    return this.actionsOff && !!this.backupGate?.isBackup && !!this.backupGate.bandRows;
+  }
+
+  /** Admit / Link / Replace band are off (offline, and not a backup phone). */
+  get bandOff(): boolean {
+    return this.actionsOff && !this.backupOffline;
+  }
+
+  /** Why actions are off offline: point to the backup phones when there are some. */
+  get offlineNote(): string {
+    return `${this.offlineTitle}: ${this.offlineDetail}`;
+  }
+
+  /** Offline note, first line. */
+  get offlineTitle(): string {
+    return this.backupOffline ? 'Backup gate' : 'Offline';
+  }
+
+  /** Offline note, second line. */
+  get offlineDetail(): string {
+    if (this.backupOffline) return 'Admit and bands work offline';
+    const names = (this.backupGate?.state$.value?.devices ?? []).map(d => d.name).filter(Boolean);
+    return names.length ? `Use a backup phone: ${names.join(' or ')}` : this.OFFLINE_ACTION;
+  }
   /** Allocate Tent: a linked booking's Booking ID was tapped (the host page moves to it). */
   @Output() openBooking = new EventEmitter<string>();
 
@@ -90,7 +124,9 @@ export class AttendeeListComponent implements OnChanges {
     private dialog: MatDialog,
     private gateFeedback: GateFeedbackService,
     private authService: AuthService,
-    private connection: ConnectionService
+    private connection: ConnectionService,
+    private backupGate: BackupGateService,
+    private confirmation: ConfirmationService
   ) { }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -230,6 +266,7 @@ export class AttendeeListComponent implements OnChanges {
   private scanBand(item: Shopcart, purpose: BandPurpose) {
     this.gateFeedback.unlock();
     const data: QrScannerData = { mode: 'band', purpose, attendeeName: item.name || 'Attendee', passId: item._id };
+    if (this.backupOffline) data.offlineLookup = (raw) => lookupBandOffline(raw, this.backupGate.bandRows, this.backupTickets);
     return this.dialog.open(BoxOfficeQrscannerPopupComponent, {
       width: '90%',
       maxWidth: '480px',
@@ -239,6 +276,7 @@ export class AttendeeListComponent implements OnChanges {
 
   /** Admit: no admitting without a band (W1) — the band is scanned first and linked in the same call. */
   admitAttendee(item: Shopcart) {
+    if (this.backupOffline) return this.backupAdmit(item);
     this.scanBand(item, 'admit').subscribe(scan => {
       this.boxOfficeService.checkIn(item._id!, scan.raw).subscribe({
         next: (updated) => {
@@ -254,6 +292,7 @@ export class AttendeeListComponent implements OnChanges {
 
   /** For a pass admitted before bands existed. */
   openLinkBand(item: Shopcart) {
+    if (this.backupOffline) return this.backupBand('link', item);
     this.scanBand(item, 'link').subscribe(scan => {
       this.boxOfficeService.linkBand(item._id!, scan.raw).subscribe({
         next: (res) => {
@@ -268,6 +307,7 @@ export class AttendeeListComponent implements OnChanges {
   }
 
   openReplaceBand(item: Shopcart) {
+    if (this.backupOffline) return this.backupBand('replace', item);
     this.scanBand(item, 'replace').subscribe(scan => {
       this.boxOfficeService.replaceBand(item._id!, scan.raw, scan.reason || '').subscribe({
         next: (res) => {
@@ -280,6 +320,50 @@ export class AttendeeListComponent implements OnChanges {
       });
     });
   }
+
+  // ── PWA Phase 4: backup gate phone, no connection ──────────────────────
+
+  /** The bookings saved on this phone (for band owners' names offline). */
+  private backupTickets: Ticket[] = [];
+
+  /**
+   * Offline Admit: staff check the person's ID first (other backup phones
+   * can't see this admit until it syncs), then scan the band.
+   */
+  private backupAdmit(item: Shopcart) {
+    const name = item.name || 'this person';
+    this.confirmation.confirm({
+      title: 'Offline admit: check their ID',
+      message: `Does the person's ID say ${name}? Other backup phones can't see this admit until you're back online.`,
+      confirmText: 'ID checked · scan band'
+    }).pipe(filter(Boolean)).subscribe(() => this.backupBand('admit', item));
+  }
+
+  private async backupBand(action: OfflineBandAction, item: Shopcart) {
+    const eventId = this.ticket?.event;
+    this.backupTickets = (eventId ? (await this.boxOfficeService.savedTickets(eventId))?.data : null) ?? [];
+    this.scanBand(item, action).subscribe(async scan => {
+      const refusal = offlineBandRefusal(action, item, scan.raw, this.backupGate.bandRows);
+      if (refusal) {
+        this.gateFeedback.notFound();
+        this.notificationService.openErrorSnackBar(refusal);
+        return;
+      }
+      try {
+        await this.backupGate.saveOffline(action, item._id!, item.name || 'Attendee', scan.raw, scan.reason || '');
+      } catch {
+        this.notificationService.openErrorSnackBar('This phone could not save it. Try again.');
+        return;
+      }
+      this.replaceShopcartItem({ ...item, isAdmitted: true, band: `offline:${scan.code}` } as Shopcart);
+      this.savedOffline[item._id!] = scan.code;
+      const done = action === 'admit' ? 'Admitted' : action === 'link' ? 'Band linked' : 'Band replaced';
+      this.notificationService.openSucessSnackBar(`${done} · saved, sends when online`);
+    });
+  }
+
+  /** Passes changed offline on this phone (pass id → new band code), for the "Saved" chip. */
+  savedOffline: Record<string, string> = {};
 
   /** View-only people (Helpdesk, a "box-office:read" grant alone): no Admit, bands, tents or edits. */
   get readOnly(): boolean {

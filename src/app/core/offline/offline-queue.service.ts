@@ -13,6 +13,12 @@ export const BACKOFF_BASE_MS = 30 * 1000;
 export const BACKOFF_MAX_MS = 10 * 60 * 1000;
 /** One saved action gets this long to answer before it counts as "no answer". */
 export const SEND_TIMEOUT_MS = 20 * 1000;
+/**
+ * PWA Phase 4: after the connection comes back, a phone holding "jitter"
+ * actions (backup gate) waits a random 0–5 s before sending, so several backup
+ * phones reconnecting at the same moment don't all arrive at once.
+ */
+export const RECONNECT_JITTER_MS = 5 * 1000;
 
 /** What happened to one saved action — features listen to their own `kind`. */
 export interface QueueResult {
@@ -28,6 +34,8 @@ export interface EnqueueRequest {
   method: QueuedOp['method'];
   url: string;
   body?: unknown;
+  /** PWA Phase 4: wait a random 0–5 s after reconnecting before sending. */
+  jitter?: boolean;
 }
 
 /** A phone-made id (crypto.randomUUID where offered; same shape otherwise). */
@@ -86,7 +94,17 @@ export class OfflineQueueService implements OnDestroy {
     this.subs.add(this.connection.state$.pipe(
       distinctUntilChanged(),
       filter(s => s === 'online')
-    ).subscribe(() => this.flush(true)));
+    ).subscribe(() => this.flushAfterReconnect()));
+  }
+
+  /** Back online: send at once, or after a random short wait when backup-gate actions wait (Phase 4). */
+  private flushAfterReconnect(): void {
+    if (this.pending$.value.some(o => o.jitter)) {
+      const wait = Math.floor(Math.random() * RECONNECT_JITTER_MS);
+      this.zone.runOutsideAngular(() => setTimeout(() => this.zone.run(() => this.flush(true)), wait));
+      return;
+    }
+    this.flush(true);
   }
 
   ngOnDestroy(): void {
@@ -105,6 +123,7 @@ export class OfflineQueueService implements OnDestroy {
       method: req.method,
       url: req.url,
       body: req.body ?? null,
+      ...(req.jitter ? { jitter: true } : {}),
       createdAt: new Date().toISOString(),
       attempts: 0,
       state: 'pending'

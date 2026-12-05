@@ -1,3 +1,4 @@
+import { BACKUP_GATE_STUB_PROVIDER } from '../../backup-gate.testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
@@ -37,6 +38,7 @@ describe('BookingFoundComponent', () => {
     await TestBed.configureTestingModule({
       declarations: [BookingFoundComponent],
       providers: [
+        BACKUP_GATE_STUB_PROVIDER,
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: Router, useValue: routerSpy },
         { provide: NotificationService, useValue: notifySpy },

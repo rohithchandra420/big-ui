@@ -34,6 +34,8 @@ export const EVENT_COPY_DAYS = 3;
 export const EVENT_COPY_PREFIXES = ['workshop:door-list', 'workshop:lists', 'hospitality:desk-list',
   // P3-6: the event's bookings on Box Office devices (BOX_OFFICE_COPY_PREFIX).
   'boxoffice:tickets',
+  // Phase 4: backup gate state + the event's band codes on backup phones.
+  'boxoffice:backup', 'boxoffice:bands',
   // P3-7: the Venue Map (VENUE_MAP_COPY_PREFIXES) and the Workshop schedule it shows.
   'venuemap:locations', 'venuemap:areas', 'venuemap:status', 'workshop:schedule'];
 
@@ -94,6 +96,16 @@ export class OfflineCacheService {
           : throwError(() => err)))
       );
     }));
+  }
+
+  /**
+   * PWA Phase 4: replace a saved copy with what this phone changed offline
+   * (e.g. a backup gate admit), keeping the copy's time. No-op when signed out.
+   */
+  async save<T>(key: string, data: T, asOf: Date = new Date()): Promise<void> {
+    const userId = this.auth.user?.value?._id;
+    if (!userId) return;
+    await this.store.putCache(userId, key, data, asOf).catch(() => undefined);
   }
 
   /** Read a saved copy directly (e.g. a list the page needs only when offline). */

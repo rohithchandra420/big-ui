@@ -9,6 +9,7 @@ import { NotificationService } from '../../../core/notification.service';
 import { ConnectionService } from '../../../core/offline/connection.service';
 import { EventService } from '../../../core/event.service';
 import { searchTicketsOffline } from '../../lookup-offline';
+import { BackupGateService } from '../../backup-gate.service';
 
 @Component({
   selector: 'app-booking-found',
@@ -34,11 +35,15 @@ export class BookingFoundComponent implements OnInit, OnDestroy {
     private boxOfficeService: BoxOfficeService,
     private notify: NotificationService,
     private connection: ConnectionService,
-    private events: EventService
+    private events: EventService,
+    private backupGate: BackupGateService
   ) { }
 
   /** PWA P3-6: no connection — read-only from the saved copy. */
   get offline(): boolean { return this.connection.state === 'offline'; }
+
+  /** PWA Phase 4: this phone is a backup gate (Admit works offline here). */
+  get isBackup(): boolean { return !!this.backupGate?.isBackup; }
 
   ngOnInit() {
     // Follows the address, not just the first one: a linked booking opened

@@ -1,3 +1,4 @@
+import { BACKUP_GATE_STUB_PROVIDER } from '../backup-gate.testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Router } from '@angular/router';
@@ -53,6 +54,7 @@ describe('RegistrationComponent', () => {
     await TestBed.configureTestingModule({
       declarations: [RegistrationComponent],
       providers: [
+        BACKUP_GATE_STUB_PROVIDER,
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: AuthService, useValue: { currentUser: null } },
         { provide: Router, useValue: routerSpy },

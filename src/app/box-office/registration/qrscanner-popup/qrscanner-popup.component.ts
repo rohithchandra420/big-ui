@@ -32,6 +32,11 @@ export interface QrScannerData {
   attendeeName?: string;
   /** Band mode: the Festival Pass, so its own band is recognised. */
   passId?: string;
+  /**
+   * PWA Phase 4, band mode on a backup gate phone: with no connection the band
+   * is checked against the band codes saved on the phone instead of the server.
+   */
+  offlineLookup?: (raw: string) => BandLookup | { error: string };
 }
 
 /**
@@ -134,7 +139,10 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
     this.attendeeName = data?.attendeeName ?? '';
     this.passId = data?.passId ?? '';
     this.rawTitle = data?.title ?? 'Scan Wrist Band';
+    this.offlineLookup = data?.offlineLookup;
   }
+
+  private readonly offlineLookup?: (raw: string) => BandLookup | { error: string };
 
   get title(): string {
     if (this.mode === 'raw') return this.rawTitle;
@@ -183,6 +191,17 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
     if (this.mode === 'band') {
       // One band per scan: stop the camera and wait for staff.
       this.pause(text, action);
+      // Phase 4: a backup gate phone with no connection checks the saved band codes.
+      if (this.offlineLookup && this.connection.state === 'offline') {
+        const found = this.offlineLookup(text);
+        if ('error' in found) {
+          this.message = found.error;
+          this.gateFeedback.notFound();
+          return;
+        }
+        this.onBandForPass(found);
+        return;
+      }
     }
     if (this.mode === 'booking' && this.connection.state === 'offline') {
       this.offlineBooking(text, action);
@@ -331,9 +350,21 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
     action?.stop();
   }
 
+  /** Band mode: the band code typed by staff (band won't scan / no camera). */
+  typedCode = '';
+
+  /** Band mode: check a typed band code exactly as if it had been scanned. */
+  checkTyped(): void {
+    const text = this.typedCode.trim();
+    if (this.mode !== 'band' || !text || this.checking || this.paused) return;
+    this.gateFeedback.unlock();
+    this.onEvent([{ value: text } as ScannerQRCodeResult], this.action);
+  }
+
   /** Discard the scanned band and turn the camera back on. */
   scanBandAgain(): void {
     this.gateFeedback.unlock();
+    this.typedCode = '';
     this.clearRetry();
     this.checking = false;
     this.paused = false;

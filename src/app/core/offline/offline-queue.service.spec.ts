@@ -99,6 +99,21 @@ describe('OfflineQueueService', () => {
     expect(queue.pending$.value).toEqual([]);
   });
 
+  it('Phase 4: backup gate actions wait a random 0–5 s after reconnecting', async () => {
+    state$.next('offline');
+    await signIn();
+    const saved = await queue.enqueue({ kind: 'backup-gate', label: 'Admit', method: 'POST', url: '/g', jitter: true });
+    expect(saved.jitter).toBeTrue();
+    await settle();
+    spyOn(Math, 'random').and.returnValue(0.05); // 250 ms
+    state$.next('online');
+    await settle();
+    mock.expectNone('/g');
+    (await nextRequest(mock, '/g', 2000)).flush({ applied: true });
+    await settle();
+    expect(queue.pending$.value).toEqual([]);
+  });
+
   it('sends oldest first, one at a time', async () => {
     await store.claimFor('u1');
     await store.putOp(op({ opId: 'second', url: '/2', createdAt: '2026-12-01T10:05:00.000Z' }));

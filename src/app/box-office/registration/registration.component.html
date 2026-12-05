@@ -24,6 +24,9 @@
 
 <app-box-office-status></app-box-office-status>
 
+<!-- PWA Phase 4: backup gate phones (banner, switch, possible duplicate entries) -->
+<app-backup-gate></app-backup-gate>
+
 <!-- PWA P3-6: bookings from the copy saved on this device -->
 <app-offline-asof [mode]="bookingsAsOf ? (offline ? 'offline' : 'failed') : null" [asOf]="bookingsAsOf" retryText="Updates when the connection is back."></app-offline-asof>
 <div class="asof-none" *ngIf="offlineNoCopy" role="status">
@@ -60,7 +63,7 @@
     </div>
     <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
       Accepts Order ID, Ticket ID, name, email, or phone number.
-      <ng-container *ngIf="offline"> Offline: searches the copy on this device; wrist bands need a connection.</ng-container>
+      <ng-container *ngIf="offline"> Offline: searches the copy on this device; scanning a band to find someone needs a connection.</ng-container>
     </div>
   </div>
 

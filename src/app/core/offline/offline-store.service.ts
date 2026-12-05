@@ -23,6 +23,8 @@ export interface QueuedOp {
   error?: string;
   /** Not before this time (ms) — waits after a server / network problem. */
   nextTryAt?: number;
+  /** PWA Phase 4: random 0–5 s wait after reconnecting (backup gate actions). */
+  jitter?: boolean;
 }
 
 /** The last copy of something read online, kept to show offline. */
