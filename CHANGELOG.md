@@ -15,6 +15,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.93.0] - 2026-12-05
+
+### Changed
+- Announcements moved out of Admin into its own sidebar section, **Helpdesk**. Same people see it as before (top roles and the Helpdesk team). The old Admin › Announcements address still opens it.
+- Dashboard: the Announcements link opens the Helpdesk page.
+
+---
+
 ## [1.92.0] - 2026-12-05
 
 ### Changed

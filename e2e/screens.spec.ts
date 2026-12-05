@@ -177,9 +177,9 @@ test('Product Guide screenshots', async ({ browser }: { browser: Browser }) => {
     ['email-report', '/admin/email-report'],
     ['email-report-panel', '/admin/email-report', async p => { await p.locator('table tbody tr').first().click(); await settle(p, 1200); }],
     // Form filled in (never sent); the sample history from seed.js sits beside it on desktop.
-    ['announcements', '/admin/announcements', p => announcementForm(p)],
+    ['announcements', '/helpdesk', p => announcementForm(p)],
     // Phone: the Sent announcements list (below the form there).
-    ['announcements-history', '/admin/announcements', async p => {
+    ['announcements-history', '/helpdesk', async p => {
       await p.locator('.ann-side').scrollIntoViewIfNeeded();
       await p.waitForTimeout(600);
     }],
