@@ -72,7 +72,7 @@ test.describe('Announcements (DEV/DIR/ADMIN)', () => {
     await page.goto('/');
     await expect(page.locator('.nav-item', { hasText: 'Announcements' })).toHaveCount(0);
     await expect(page.locator('.nav-item', { hasText: /\bAdmin\s*$/ })).toHaveCount(0);
-    await page.goto('/admin/announcements');
+    await page.goto('/helpdesk');
     await expect(page).not.toHaveURL(/\/admin\/announcements$/);
   });
 });

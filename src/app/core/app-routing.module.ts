@@ -159,7 +159,9 @@ const appRoutes: Routes = [
     // Tent Fields (Epic B): seen by the Inventory rule; editing is DEV/DIR/ADMIN (checked by the server too)
     { path: 'accommodation/fields', canActivate: [AuthGuard, AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'], permissions: ['box-office:read', 'tenting:read', 'helpdesk:manage'], departmentKeys: ['box-office', 'tenting', 'helpdesk'] }, component: TentFieldsComponent },
     { path: 'accommodation/fields/:id', canActivate: [AuthGuard, AuthPermissionGuard], canDeactivate: [(c: TentFieldComponent) => c.canLeave()], data: { roles: ['DEV', 'DIR', 'ADMIN'], permissions: ['box-office:read', 'tenting:read', 'helpdesk:manage'], departmentKeys: ['box-office', 'tenting', 'helpdesk'] }, component: TentFieldComponent },
-    // Helpdesk (key `helpdesk`) comes in for Announcements only; every child keeps its own guard.
+    // Helpdesk section (2026-12-05): Announcements on its own page, same people as before.
+    { path: 'helpdesk', canActivate: [AuthGuard, AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'], permissions: ['helpdesk:manage'], departmentKeys: ['helpdesk'] }, component: AnnouncementsComponent },
+    // Helpdesk (key `helpdesk`) comes in for the view-only Users list; every child keeps its own guard.
     { path: 'admin', canActivate:[AuthGuard, AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN', 'TL'], permissions: ['helpdesk:manage'], departmentKeys: ['helpdesk'] }, component: AdminComponent, children: [
         { path: 'user', canActivate: [AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN', 'TL'], permissions: ['helpdesk:manage'], departmentKeys: ['helpdesk'] }, component: UserRegisteryComponent }, // Helpdesk: view only
         { path: 'departments', canActivate: [AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'] }, component: DepartmentsComponent },
@@ -168,7 +170,8 @@ const appRoutes: Routes = [
         { path: 'events/:id', canActivate: [AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'] }, component: EventDetailComponent },
         // DEV/DIR/ADMIN only (decided by the backend via /emails/config)
         { path: 'email-report', canActivate: [EmailAccessGuard], component: EmailReportComponent },
-        { path: 'announcements', canActivate: [AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'], permissions: ['helpdesk:manage'], departmentKeys: ['helpdesk'] }, component: AnnouncementsComponent },
+        // Announcements moved to its own Helpdesk section (2026-12-05); the old URL still works.
+        { path: 'announcements', redirectTo: '/helpdesk', pathMatch: 'full' },
         { path: 'public-page', canActivate: [AuthPermissionGuard], data: { roles: ['DEV', 'DIR', 'ADMIN'] }, component: PublicPageComponent },
         { path: 'uat-reset', canActivate: [AuthPermissionGuard], data: { roles: ['DEV'] }, component: UatResetComponent } // UAT-RESET: remove before Production
     ]},

@@ -175,7 +175,7 @@ export class NavAccessService implements OnDestroy {
       case '/admin/departments':
       case '/admin/events':
       case '/admin/public-page': return this.canSeeAdminTopPages;
-      case '/admin/announcements': return this.canSeeAnnouncements;
+      case '/helpdesk': return this.canSeeAnnouncements;
       // Both sat inside the Admin group before, so they keep needing an Admin-menu role.
       case '/admin/email-report': return this.canSeeAdminMenu && this.canSeeEmailReport;
       case '/admin/uat-reset': return this.canSeeAdminMenu && this.canSeeUatReset; // UAT-RESET: remove before Production

@@ -60,7 +60,8 @@ describe('NavAccessService', () => {
     auth.canManageHospitality.and.returnValue(true);
     auth.canUseMedical.and.returnValue(true);
     user$.next({ _id: 'u1', role: 'DEV' });
-    expect(labels('admin')).toEqual(['Users', 'Departments', 'Events', 'Email Report', 'Announcements', 'Public Page', 'UAT Reset']);
+    expect(labels('admin')).toEqual(['Users', 'Departments', 'Events', 'Email Report', 'Public Page', 'UAT Reset']);
+    expect(labels('helpdesk')).toEqual(['Announcements']);
     expect(labels('workshops')).toEqual(['Planner', 'Reports', 'Setup']);
     expect(labels('hospitality').length).toBe(6);
     expect(svc.canSeeSection('medical')).toBeTrue();
@@ -95,16 +96,19 @@ describe('NavAccessService', () => {
     emailReport = true;
     user$.next({ _id: 'u3', role: 'TL' });
     expect(labels('admin')).toEqual(['Users', 'Email Report']);
+    expect(svc.canSeeSection('helpdesk')).toBeFalse();
     user$.next({ _id: 'u4', role: 'VOL' });
     expect(svc.canSeeSection('admin')).toBeFalse();
   });
 
-  it('Helpdesk sees only Announcements under Admin', () => {
+  it('Announcements is its own Helpdesk section, not under Admin', () => {
     auth.canAnnounce.and.returnValue(true);
     user$.next({ _id: 'u6', role: 'VOL' });
-    expect(labels('admin')).toEqual(['Announcements']);
+    expect(labels('helpdesk')).toEqual(['Announcements']);
+    expect(svc.canSeeSection('admin')).toBeFalse();
     user$.next({ _id: 'u7', role: 'TL' });
-    expect(labels('admin')).toEqual(['Users', 'Announcements']);
+    expect(labels('admin')).toEqual(['Users']);
+    expect(labels('helpdesk')).toEqual(['Announcements']);
   });
 
   it('Helpdesk (HD2) sees the read-only tabs: no Serving desk, no Hospitality Setup, Users under Admin', () => {
@@ -113,7 +117,8 @@ describe('NavAccessService', () => {
     user$.next({ _id: 'u8', role: 'VOL' });
     expect(labels('box-office').length).toBe(2);
     expect(svc.visibleTabs(section('hospitality')).map(t => t.path)).toEqual(['/hospitality', '/hospitality/guests', '/hospitality/report', '/hospitality/stay']);
-    expect(labels('admin')).toEqual(['Users', 'Announcements']);
+    expect(labels('admin')).toEqual(['Users']);
+    expect(labels('helpdesk')).toEqual(['Announcements']);
     expect(svc.canSeeSection('medical')).toBeFalse();
   });
 
