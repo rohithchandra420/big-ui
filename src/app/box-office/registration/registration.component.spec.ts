@@ -11,6 +11,8 @@ import { AuthService } from '../../core/auth.service';
 import { GateFeedbackService } from '../../core/gate-feedback.service';
 import { Ticket } from '../../models/ticket.model';
 import { EventItem } from '../../models/event.model';
+import { ConnectionService } from '../../core/offline/connection.service';
+import { HttpErrorResponse } from '@angular/common/http';
 
 const mockActiveEvent = { _id: 'evt1', name: 'Test Event', description: '', status: 'active' } as EventItem;
 
@@ -32,14 +34,16 @@ describe('RegistrationComponent', () => {
   let dialogSpy: jasmine.SpyObj<MatDialog>;
   let feedbackSpy: jasmine.SpyObj<GateFeedbackService>;
   let activeEventSubject: BehaviorSubject<EventItem | null>;
+  let connectionStub: { state: string; state$: BehaviorSubject<string> };
   let eventServiceStub: { activeEvent: BehaviorSubject<EventItem | null>, currentActiveEvent: EventItem | null };
 
   beforeEach(async () => {
-    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getAllTickets', 'searchTickets']);
-    boxOfficeServiceSpy.getAllTickets.and.returnValue(of(mockBookings as any));
+    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getAllTicketsSaved', 'searchTickets']);
+    boxOfficeServiceSpy.getAllTicketsSaved.and.returnValue(of({ data: mockBookings, asOf: new Date(), fromCache: false }));
     routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     dialogSpy = jasmine.createSpyObj('MatDialog', ['open']);
     feedbackSpy = jasmine.createSpyObj('GateFeedbackService', ['found', 'notFound', 'error', 'unlock', 'setMuted'], { muted: false });
+    connectionStub = { state: 'online', state$: new BehaviorSubject<string>('online') };
     activeEventSubject = new BehaviorSubject<EventItem | null>(mockActiveEvent);
     eventServiceStub = {
       activeEvent: activeEventSubject,
@@ -55,6 +59,7 @@ describe('RegistrationComponent', () => {
         { provide: MatDialog, useValue: dialogSpy },
         { provide: EventService, useValue: eventServiceStub },
         { provide: GateFeedbackService, useValue: feedbackSpy },
+        { provide: ConnectionService, useValue: connectionStub },
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -65,7 +70,7 @@ describe('RegistrationComponent', () => {
   });
 
   it('loads bookings on init, scoped to the active event', () => {
-    expect(boxOfficeServiceSpy.getAllTickets).toHaveBeenCalledWith('evt1');
+    expect(boxOfficeServiceSpy.getAllTicketsSaved).toHaveBeenCalledWith('evt1');
     expect(component.bookings).toEqual(mockBookings);
   });
 
@@ -175,6 +180,7 @@ describe('RegistrationComponent', () => {
       const render = () => { fixture.detectChanges(); return fixture.nativeElement.textContent as string; };
 
       it('says the server could not be reached on a network failure, not "no booking found"', () => {
+        component.bookings = [];   // nothing loaded to fall back on
         boxOfficeServiceSpy.searchTickets.and.returnValue(throwError(() => ({ status: 0 })));
         component.searchTerm = 'Arjun';
         component.lookUp();
@@ -192,6 +198,7 @@ describe('RegistrationComponent', () => {
       });
 
       it('still says "No booking found" for a successful search with no matches, and clears an old error', () => {
+        component.bookings = [];
         boxOfficeServiceSpy.searchTickets.and.returnValue(throwError(() => ({ status: 0 })));
         component.searchTerm = 'Arjun';
         component.lookUp();
@@ -290,6 +297,86 @@ describe('RegistrationComponent', () => {
       component.openScanner();
 
       expect(routerSpy.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('offline (PWA P3-6)', () => {
+    const QR_ID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+    const qrBooking = new Ticket(7, 'Lucan', 'Mehrotra', 'lucan@example.org', '9000000007', 'TXN7', 'sent', 10, [], QR_ID);
+    const qrText = (oid: number) => JSON.stringify({ _id: QR_ID, oid, tid: 'x', sig: 'abc' });
+
+    it('offline: Look Up searches the bookings saved on this device, not the server', () => {
+      connectionStub.state = 'offline';
+      component.searchTerm = 'priya';
+      component.lookUp();
+      expect(boxOfficeServiceSpy.searchTickets).not.toHaveBeenCalled();
+      expect(component.searchedCopy).toBeTrue();
+      expect(routerSpy.navigate).toHaveBeenCalledWith(['/box-office/registration', 't2']);
+    });
+
+    it('online with no answer: falls back to the bookings on this device', () => {
+      boxOfficeServiceSpy.searchTickets.and.returnValue(throwError(() => ({ status: 0 })));
+      component.searchTerm = 'mehta';
+      component.lookUp();
+      expect(component.searchError).toBe('');
+      expect(component.searchedCopy).toBeTrue();
+      expect(routerSpy.navigate).toHaveBeenCalledWith(['/box-office/registration', 't1']);
+    });
+
+    it('shows the saved copy with its time', () => {
+      const asOf = new Date(2026, 11, 5, 10, 42);
+      boxOfficeServiceSpy.getAllTicketsSaved.and.returnValue(of({ data: mockBookings, asOf, fromCache: true }));
+      activeEventSubject.next({ ...mockActiveEvent });
+      expect(component.bookingsAsOf).toEqual(asOf);
+    });
+
+    it('offline with nothing saved: says so, and Look Up explains why', () => {
+      connectionStub.state = 'offline';
+      boxOfficeServiceSpy.getAllTicketsSaved.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 0, statusText: 'Offline', error: 'offline-no-copy' })));
+      activeEventSubject.next({ ...mockActiveEvent });
+      expect(component.offlineNoCopy).toBeTrue();
+      component.searchTerm = 'priya';
+      component.lookUp();
+      expect(component.searchError).toContain('not saved on this device');
+      expect(feedbackSpy.error).toHaveBeenCalled();
+    });
+
+    it('a ticket QR read offline opens the saved booking with "QR not checked"', () => {
+      component.bookings = [qrBooking];
+      const ref = jasmine.createSpyObj({ afterClosed: of({ ticketId: QR_ID, qrUnchecked: true, raw: qrText(7) }) }) as MatDialogRef<any>;
+      dialogSpy.open.and.returnValue(ref);
+      component.openScanner();
+      expect(routerSpy.navigate).toHaveBeenCalledWith(['/box-office/registration', QR_ID], { queryParams: { qr: 'unchecked' } });
+    });
+
+    it('a ticket QR read offline whose order number does not match is not opened', () => {
+      component.bookings = [qrBooking];
+      const ref = jasmine.createSpyObj({ afterClosed: of({ ticketId: QR_ID, qrUnchecked: true, raw: qrText(8) }) }) as MatDialogRef<any>;
+      dialogSpy.open.and.returnValue(ref);
+      component.openScanner();
+      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(component.searchError).toContain('not in the copy saved on this device');
+      expect(feedbackSpy.notFound).toHaveBeenCalled();
+    });
+
+    it('reloads the live bookings when the connection comes back', () => {
+      boxOfficeServiceSpy.getAllTicketsSaved.and.returnValue(of({ data: mockBookings, asOf: new Date(), fromCache: true }));
+      activeEventSubject.next({ ...mockActiveEvent });
+      boxOfficeServiceSpy.getAllTicketsSaved.calls.reset();
+      boxOfficeServiceSpy.getAllTicketsSaved.and.returnValue(of({ data: mockBookings, asOf: new Date(), fromCache: false }));
+      connectionStub.state$.next('offline');
+      connectionStub.state$.next('online');
+      expect(boxOfficeServiceSpy.getAllTicketsSaved).toHaveBeenCalledWith('evt1');
+      expect(component.bookingsAsOf).toBeNull();
+    });
+
+    it('Spot Registration is disabled offline', () => {
+      connectionStub.state = 'offline';
+      fixture.detectChanges();
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+        .find(b => b.textContent!.includes('Spot Registration'));
+      expect(btn?.disabled).toBeTrue();
     });
   });
 });

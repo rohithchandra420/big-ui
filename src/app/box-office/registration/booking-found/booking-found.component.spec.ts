@@ -7,6 +7,8 @@ import { BookingFoundComponent } from './booking-found.component';
 import { BoxOfficeService } from '../../box-office.service';
 import { NotificationService } from '../../../core/notification.service';
 import { Ticket } from '../../../models/ticket.model';
+import { ConnectionService } from '../../../core/offline/connection.service';
+import { EventService } from '../../../core/event.service';
 
 const mockTicket: Ticket = new Ticket(1, 'Arjun', 'Mehta', 'arjun@example.com', '9000000001', 'TXN1', 'sent', 100, [
   { _id: 's1', item_name: 'Festival Ticket', item_quantity: 1, order_id: 1, admissionId: null as any, isAdmitted: true, isActive: true, name: 'Arjun Mehta', phone_no: '9000000001', email: 'arjun@example.com' } as any,
@@ -20,9 +22,13 @@ describe('BookingFoundComponent', () => {
   let routerSpy: jasmine.SpyObj<Router>;
   let notifySpy: jasmine.SpyObj<NotificationService>;
   let params$: BehaviorSubject<ParamMap>;
+  let connection: { state: string };
 
-  const configureWith = async (id: string | null) => {
-    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getTicketById', 'searchTickets']);
+  const configureWith = async (id: string | null, opts: { offline?: boolean; query?: Record<string, string>; saved?: Ticket[] | null } = {}) => {
+    connection = { state: opts.offline ? 'offline' : 'online' };
+    boxOfficeServiceSpy = jasmine.createSpyObj('BoxOfficeService', ['getTicketById', 'searchTickets', 'savedTickets']);
+    boxOfficeServiceSpy.savedTickets.and.returnValue(Promise.resolve(opts.saved === undefined || opts.saved === null ? null
+      : { data: opts.saved, asOf: new Date(2026, 11, 5, 10, 42), fromCache: true }));
     boxOfficeServiceSpy.getTicketById.and.returnValue(of(mockTicket));
     routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     notifySpy = jasmine.createSpyObj('NotificationService', ['openErrorSnackBar', 'openSucessSnackBar']);
@@ -34,7 +40,9 @@ describe('BookingFoundComponent', () => {
         { provide: BoxOfficeService, useValue: boxOfficeServiceSpy },
         { provide: Router, useValue: routerSpy },
         { provide: NotificationService, useValue: notifySpy },
-        { provide: ActivatedRoute, useValue: { paramMap: params$.asObservable() } },
+        { provide: ActivatedRoute, useValue: { paramMap: params$.asObservable(), snapshot: { queryParamMap: convertToParamMap(opts.query || {}) } } },
+        { provide: ConnectionService, useValue: connection },
+        { provide: EventService, useValue: { currentActiveEvent: { _id: 'evt1' } } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -117,5 +125,67 @@ describe('BookingFoundComponent', () => {
     await configureWith('t1');
     component.goBack();
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/box-office/registration']);
+  });
+
+  describe('offline (PWA P3-6)', () => {
+    const flush = async () => { await Promise.resolve(); await Promise.resolve(); fixture.detectChanges(); };
+
+    it('offline: opens the booking from the copy saved on this device, read-only', async () => {
+      await configureWith('t1', { offline: true, saved: [mockTicket] });
+      await flush();
+      expect(boxOfficeServiceSpy.getTicketById).not.toHaveBeenCalled();
+      expect(component.ticket?._id).toBe('t1');
+      expect(component.asOf).toEqual(new Date(2026, 11, 5, 10, 42));
+      expect(fixture.nativeElement.querySelector('app-offline-asof')).not.toBeNull();
+    });
+
+    it('no answer from the server: falls back to the saved copy', async () => {
+      await configureWith('t1', { saved: [mockTicket] });
+      boxOfficeServiceSpy.getTicketById.and.returnValue(throwError(() => ({ status: 0 })));
+      component.loadTicket('t1');
+      await flush();
+      expect(component.ticket?._id).toBe('t1');
+      expect(component.asOf).not.toBeNull();
+    });
+
+    it('offline and not in the copy: says the copy may be older', async () => {
+      await configureWith('t9', { offline: true, saved: [mockTicket] });
+      await flush();
+      expect(component.notSavedOffline).toBeTrue();
+      expect(fixture.nativeElement.textContent).toContain('not in the copy saved on this device');
+    });
+
+    it('a ticket QR read offline shows "QR not checked offline"', async () => {
+      await configureWith('t1', { offline: true, saved: [mockTicket], query: { qr: 'unchecked' } });
+      await flush();
+      expect(component.qrUnchecked).toBeTrue();
+      expect(fixture.nativeElement.textContent).toContain('QR not checked offline');
+    });
+
+    it('live booking but the device went offline: the attendee list is read-only', async () => {
+      await configureWith('t1');
+      connection.state = 'offline';
+      fixture.detectChanges();
+      const list = fixture.debugElement.query(el => el.name === 'app-attendee-list');
+      expect(list.properties['offline']).toBeTrue();
+    });
+
+    it('online: no QR warning and no bar', async () => {
+      await configureWith('t1');
+      expect(component.qrUnchecked).toBeFalse();
+      expect(component.asOf).toBeNull();
+    });
+
+    it('offline: a linked Booking ID opens from the saved copy', async () => {
+      const linked = Object.assign(new Ticket(null as any, 'Ansel', 'Quarrie', 'ansel@example.test', '9', 'pay_Y', 'not_sent', 900, [], 't10'),
+        { reference: 'TST5-LINK' }) as Ticket;
+      await configureWith('t1', { offline: true, saved: [mockTicket, linked] });
+      await flush();
+      component.ticket = Object.assign(mockTicket, { event: 'evt1' });
+      component.openBooking('TST5-LINK');
+      await flush();
+      expect(boxOfficeServiceSpy.searchTickets).not.toHaveBeenCalled();
+      expect(routerSpy.navigate).toHaveBeenCalledWith(['/box-office/registration', 't10']);
+    });
   });
 });

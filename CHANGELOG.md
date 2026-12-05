@@ -15,6 +15,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.89.0] - 2026-12-05
+
+### Added
+- Box Office lookup offline (PWA Phase 3). Opening Bookings or Registration online saves the event's bookings on the device (removed on logout, when the session expires, and 3 days after the event). With no connection, both pages show the saved bookings with the red "Offline copy · as of 10:42" bar.
+- Registration offline: Look Up searches the saved bookings by name, email, phone, order number, Booking ID or payment ID, the same way as online, and says the search used the copy on the device. If the connection drops during a Look Up, it searches the saved copy too.
+- Ticket QR offline: the booking opens from the saved copy with "QR not checked offline". The QR can only be fully checked online, so check the person matches the booking. A QR whose order number does not match its booking is not opened.
+- With no connection (a saved copy, or a page opened online that then lost its connection), bookings are read-only. Admit, Link / Replace Band, Fill at the Counter, Edit, Allocate / Vacate Tent and emails are turned off with "Admit needs a connection". Export, Import and Email on Bookings, and Spot Registration, are turned off too.
+- Wrist band scans need a connection: offline, the scanner says to search by name, email or phone instead.
+- Back online, both pages load the latest bookings on their own.
+
 ## [1.88.0] - 2026-12-01
 
 ### Added

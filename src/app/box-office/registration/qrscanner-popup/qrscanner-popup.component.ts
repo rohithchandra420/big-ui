@@ -6,6 +6,8 @@ import { NgxScannerQrcodeComponent, ScannerQRCodeConfig, ScannerQRCodeResult } f
 import { BandLookup, BoxOfficeService } from '../../box-office.service';
 import { lookupErrorMessage } from '../../box-office.utils';
 import { GateFeedbackService } from '../../../core/gate-feedback.service';
+import { ConnectionService } from '../../../core/offline/connection.service';
+import { ticketIdFromQr } from '../../lookup-offline';
 
 /** Connection/server failures are retried this many times before giving up. */
 export const SCAN_MAX_RETRIES = 3;
@@ -31,6 +33,20 @@ export interface QrScannerData {
   /** Band mode: the Festival Pass, so its own band is recognised. */
   passId?: string;
 }
+
+/**
+ * PWA P3-6: booking mode, a ticket QR read with no connection. Only the server
+ * can check its signature, so the caller opens the booking from the saved copy
+ * read-only with "QR not checked offline". `raw` = the scanned text.
+ */
+export interface OfflineQrResult {
+  ticketId: string;
+  qrUnchecked: true;
+  raw: string;
+}
+
+/** PWA P3-6: a wrist band can't be looked up with no connection. */
+export const BAND_OFFLINE_MESSAGE = 'Band scan needs a connection. Search by name, email or phone instead.';
 
 export interface BandScanResult {
   raw: string;
@@ -110,6 +126,7 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
     public dialogRef: MatDialogRef<BoxOfficeQrscannerPopupComponent>,
     private boxOfficeService: BoxOfficeService,
     private gateFeedback: GateFeedbackService,
+    private connection: ConnectionService,
     @Optional() @Inject(MAT_DIALOG_DATA) data: QrScannerData | null
   ) {
     this.mode = data?.mode ?? 'booking';
@@ -167,7 +184,31 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
       // One band per scan: stop the camera and wait for staff.
       this.pause(text, action);
     }
+    if (this.mode === 'booking' && this.connection.state === 'offline') {
+      this.offlineBooking(text, action);
+      return;
+    }
     this.check(text, action, 0);
+  }
+
+  /**
+   * PWA P3-6: booking mode with no connection. A ticket QR closes with its
+   * booking id, marked unchecked (the caller opens the saved copy read-only);
+   * a band can't be looked up — the person is searched by name instead.
+   */
+  private offlineBooking(text: string, action: any): void {
+    const parsed = isTicketQr(text) ? ticketIdFromQr(text) : null;
+    if (parsed) {
+      this.gateFeedback.found();
+      action?.stop();
+      const result: OfflineQrResult = { ticketId: parsed.ticketId, qrUnchecked: true, raw: text };
+      this.dialogRef.close(result);
+      return;
+    }
+    this.lastRejected = text;
+    this.isError = true;
+    this.message = isTicketQr(text) ? 'Not a BiG ticket QR code' : BAND_OFFLINE_MESSAGE;
+    this.gateFeedback.notFound();
   }
 
   private request(text: string): Observable<CheckResult> {
@@ -211,6 +252,12 @@ export class BoxOfficeQrscannerPopupComponent implements AfterViewInit, OnDestro
           return;
         }
         this.checking = false;
+        // P3-6: still no answer after the retries (connection gone) — a
+        // ticket QR opens the saved copy read-only instead.
+        if (this.mode === 'booking' && err?.status === 0 && isTicketQr(text) && ticketIdFromQr(text)) {
+          this.offlineBooking(text, action);
+          return;
+        }
         this.message = reason;
         if (this.mode === 'booking') {
           this.lastRejected = text;

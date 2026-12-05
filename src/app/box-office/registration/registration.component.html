@@ -15,13 +15,21 @@
             [attr.aria-label]="gateFeedback.muted ? 'Turn gate sound on' : 'Mute gate sound'">
       <mat-icon>{{ gateFeedback.muted ? 'volume_off' : 'volume_up' }}</mat-icon>
     </button>
-    <button class="btn-cta" *ngIf="!readOnly && (!showSpotRegistration)" (click)="openSpotRegistration()">+ Spot Registration</button>
+    <button class="btn-cta" *ngIf="!readOnly && (!showSpotRegistration)" (click)="openSpotRegistration()"
+            [disabled]="offline" [title]="offline ? 'Spot Registration needs a connection' : ''">+ Spot Registration</button>
   </div>
   <!-- Navigation Tabs: Back + this section's pages -->
   <app-section-header></app-section-header>
 </div>
 
 <app-box-office-status></app-box-office-status>
+
+<!-- PWA P3-6: bookings from the copy saved on this device -->
+<app-offline-asof [mode]="bookingsAsOf ? (offline ? 'offline' : 'failed') : null" [asOf]="bookingsAsOf" retryText="Updates when the connection is back."></app-offline-asof>
+<div class="asof-none" *ngIf="offlineNoCopy" role="status">
+  <mat-icon>cloud_off</mat-icon><b>Bookings not available offline yet</b>
+  <span>Open Registration once while online and the bookings will be saved on this device.</span>
+</div>
 
 <app-spot-registration *ngIf="showSpotRegistration"
                        (registered)="onSpotRegistrationRegistered($event)"
@@ -52,9 +60,13 @@
     </div>
     <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
       Accepts Order ID, Ticket ID, name, email, or phone number.
+      <ng-container *ngIf="offline"> Offline: searches the copy on this device; wrist bands need a connection.</ng-container>
     </div>
   </div>
 
+  <div class="alert aw" *ngIf="searched && searchedCopy && !searchError" role="status">
+    Searched the bookings saved on this device (no connection). Bookings made since then are not in it.
+  </div>
   <div class="alert ad" *ngIf="searched && !searchError && searchResults.length === 0">
     No booking found for "{{ searchTerm }}".
   </div>
