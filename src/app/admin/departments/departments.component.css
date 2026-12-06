@@ -70,6 +70,10 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dept-open {
@@ -95,6 +99,7 @@
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   line-height: 1.5;
 }
 
@@ -124,17 +129,14 @@
   flex: 1;
 }
 
-.tl-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-
-.tl-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
+/* Team Leads on one line: overlapping photos + names, "+N more" */
+.tl-sum { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tl-stack { display: inline-flex; flex-shrink: 0; }
+.tl-stack app-user-avatar { border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-card); }
+.tl-stack app-user-avatar + app-user-avatar { margin-left: -6px; }
+.tl-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.meta-row { align-items: center; }
+.meta-value { min-width: 0; }
 
 /* ── Card actions ────────────────────────────────────────── */
 .dept-card-actions {

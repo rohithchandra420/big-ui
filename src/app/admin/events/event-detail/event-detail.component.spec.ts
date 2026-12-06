@@ -5,7 +5,7 @@ import { AppSelectComponent } from '../../../shared/app-select/app-select.compon
 import { AppOptionComponent } from '../../../shared/app-select/app-option.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 
@@ -15,7 +15,7 @@ import { NotificationService } from '../../../core/notification.service';
 import { EventDetail } from '../../../models/event.model';
 import { ConfirmationService } from '../../../shared/confirm-dialog/confirmation.service';
 import { LocationService } from '../../../venue-map/location.service';
-import { AdminService } from '../../admin.service';
+import { AdminService, EventOverview } from '../../admin.service';
 
 const mockDetail: EventDetail = {
   _id: 'evt1', name: 'BiG 6.0', description: 'Main festival', status: 'draft',
@@ -25,6 +25,20 @@ const mockDetail: EventDetail = {
     { _id: 'pt2', event: 'evt1', name: 'Solo Tent', category: 'stay_pass' },
   ],
   tents: []
+};
+
+const mockOverview: EventOverview = {
+  createdBy: 'Ione Marsh', createdAt: '2026-11-02T10:00:00.000Z', updatedAt: '2026-12-04T09:30:00.000Z',
+  bookings: { total: 40, cancelled: 2, admitted: 10, byKind: { festival_pass: 30, stay_pass: 8, addon_pass: 2 } },
+  passTypes: {
+    pt1: { sold: 30, cancelled: 2, admitted: 10, banded: 9, allocated: 0, units: 0 },
+    pt2: { sold: 8, cancelled: 0, admitted: 0, banded: 0, allocated: 5, units: 6 },
+  },
+  staff: { count: 12, departments: 3 },
+  setup: {
+    boundary: true, messPlan: false, workshops: 4, musicStages: 0, washFacilities: 2, stayUnits: 0,
+    publicPage: false, salesSync: false, backupGate: { limit: 3, on: 1 }, ticketEmailCustom: false, checkinEmailCustom: false
+  }
 };
 
 describe('EventDetailComponent', () => {
@@ -49,13 +63,13 @@ describe('EventDetailComponent', () => {
 
     await TestBed.configureTestingModule({
       declarations: [DateTimeComponent, SlidePanelComponent, AppSelectComponent, AppOptionComponent, EventDetailComponent],
-      imports: [RouterTestingModule, ReactiveFormsModule],
+      imports: [RouterTestingModule, ReactiveFormsModule, FormsModule],
       providers: [
         { provide: EventService, useValue: eventServiceSpy },
         { provide: NotificationService, useValue: notificationSpy },
         { provide: ConfirmationService, useValue: confirmationServiceSpy },
         { provide: LocationService, useValue: locationSpy },
-        { provide: AdminService, useValue: { getEventStaff: () => of({ userIds: [], count: 4 }) } },
+        { provide: AdminService, useValue: { getEventStaff: () => of({ userIds: [], count: 4 }), getEventOverview: () => of(mockOverview) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'evt1' } } } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
@@ -83,15 +97,16 @@ describe('EventDetailComponent', () => {
       await fixture.whenStable(); fixture.detectChanges();
       expect(locationSpy.listAreas).toHaveBeenCalledWith(mockDetail._id);
       expect(component.hasBoundary).toBe(false);
-      expect(fixture.nativeElement.textContent).toContain('Venue boundary: not drawn yet');
-      expect(fixture.nativeElement.textContent).toContain('Draw on Venue Map');
+      // Setup checklist line (redesign 2026-12-06)
+      expect(fixture.nativeElement.textContent).toContain('Venue boundary not drawn yet');
+      expect(fixture.nativeElement.querySelector('.ev-check .ev-go')?.textContent?.trim()).toBe('Draw');
     });
 
     it('says when it is drawn', async () => {
       locationSpy.listAreas.and.resolveTo({ areas: [{ kind: 'boundary' } as any], canDraw: true, canDrawBoundary: true });
       component.loadDetail('evt1');
       await fixture.whenStable(); fixture.detectChanges();
-      expect(fixture.nativeElement.textContent).toContain('Venue boundary: drawn');
+      expect(fixture.nativeElement.textContent).toContain('Venue boundary drawn');
     });
 
     it('opens the Venue Map on this event, ready for the boundary', () => {
@@ -138,6 +153,96 @@ describe('EventDetailComponent', () => {
       component.toggleSalesSync();
       expect(notificationSpy.openErrorSnackBar).toHaveBeenCalledWith('Nope');
       expect(component.detail!.salesSync).toBe(false);
+    });
+  });
+
+  describe('overview (2026-12-06)', () => {
+    const text = () => (fixture.nativeElement as HTMLElement).textContent || '';
+
+    it('shows the four tiles: when, bookings by kind, admitted with %, staff', () => {
+      const tiles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.ev-tile')).map(t => t.textContent || '');
+      expect(tiles.length).toBe(4);
+      expect(tiles[1]).toContain('40 passes');
+      expect(tiles[1]).toContain('Festival 30 · Stay 8 · Add-on 2');
+      expect(tiles[2]).toContain('10 · 25%');
+      expect(tiles[2]).toContain('+ 2 cancelled');
+      expect(tiles[3]).toContain('12 on the list');
+      expect(tiles[3]).toContain('3 departments');
+    });
+
+    it('shows numbers on each pass type row', () => {
+      const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.ev-pt')).map(r => r.textContent || '');
+      expect(rows[0]).toContain('30 sold');
+      expect(rows[0]).toContain('10 admitted');
+      expect(rows[0]).toContain('9 bands');
+      expect(rows[0]).toContain('+ 2 cancelled');
+      expect(rows[1]).toContain('6 units');
+      expect(rows[1]).toContain('5 allocated');
+    });
+
+    it('shows the setup checklist and the record', () => {
+      expect(text()).toContain('Mess plan not set');
+      expect(text()).toContain('Workshops: 4');
+      expect(text()).toContain('Backup gate: up to 3 phones · 1 on now');
+      expect(text()).toContain('by Ione Marsh');
+    });
+
+    it('a checklist link picks this event before opening the page', () => {
+      const navSpy = spyOn(router, 'navigate');
+      component.goTo('/workshops/setup');
+      expect(eventServiceSpy.setActiveEvent).toHaveBeenCalledWith(mockDetail);
+      expect(navSpy).toHaveBeenCalledWith(['/workshops/setup']);
+    });
+
+    it('says how far away the event is', () => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 0, 11, 12));
+      expect(component.whenLabel).toBe('In 5 days');
+      jasmine.clock().mockDate(new Date(2026, 0, 17, 9));
+      expect(component.whenLabel).toBe('Day 2 of 3');
+      jasmine.clock().mockDate(new Date(2026, 0, 19, 9));
+      expect(component.whenLabel).toBe('Ended yesterday');
+      jasmine.clock().uninstall();
+    });
+
+    it('filters pass types by kind and by name / code', () => {
+      component.detail = { ...mockDetail, passTypes: [
+        ...mockDetail.passTypes,
+        { _id: 'pt3', event: 'evt1', name: 'Club Room (1 guest)', category: 'stay_pass', code: 'CB1G', externalCode: 'terrea_club_1' },
+        { _id: 'pt4', event: 'evt1', name: 'Parking', category: 'addon_pass' },
+      ] };
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.ev-pt-filter')).toBeTruthy();
+      expect(component.kindCount('')).toBe(4);
+      expect(component.kindCount('stay_pass')).toBe(2);
+      component.ptKind = 'stay_pass';
+      expect(component.shownPassTypes.map(p => p._id)).toEqual(['pt2', 'pt3']);
+      component.ptSearch = 'cb1g';
+      expect(component.shownPassTypes.map(p => p._id)).toEqual(['pt3']);
+      component.ptKind = '';
+      component.ptSearch = 'terrea';
+      expect(component.shownPassTypes.map(p => p._id)).toEqual(['pt3']);
+      component.ptSearch = 'nothing';
+      fixture.detectChanges();
+      expect(el.textContent).toContain('No pass type matches.');
+      component.clearPtFilter();
+      expect(component.shownPassTypes.length).toBe(4);
+    });
+
+    it('puts the name on its own line, chips in a row under it', () => {
+      const row = (fixture.nativeElement as HTMLElement).querySelector('.ev-pt')!;
+      const main = row.querySelector('.ev-pt-main')!;
+      expect(main.children[0].classList).toContain('pt-name');
+      expect(main.querySelector('.ev-pt-chips .cat-chip')).toBeTruthy();
+    });
+
+    it('Edit event opens the form in a slide panel', () => {
+      component.enterEditMode();
+      fixture.detectChanges();
+      const panels = (fixture.nativeElement as HTMLElement).querySelectorAll('app-slide-panel');
+      expect(panels.length).toBe(2);
+      expect(panels[1].querySelector('form.ev-edit #ev-name')).toBeTruthy();
     });
   });
 

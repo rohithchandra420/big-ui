@@ -77,6 +77,24 @@ describe('DepartmentsComponent', () => {
     });
   });
 
+  describe('tlShort() — many Team Leads stay on one line', () => {
+    const tls = (n: number) => Array.from({ length: n }, (_, i) => ({ _id: 't' + i, name: 'Lead ' + i }));
+    it('lists up to two names', () => {
+      expect(component.tlShort({ tls: tls(2) } as any)).toBe('Lead 0, Lead 1');
+    });
+    it('adds "+N more" after two', () => {
+      expect(component.tlShort({ tls: tls(33) } as any)).toBe('Lead 0, Lead 1 +31 more');
+    });
+  });
+
+  it('Delete in the panel opens the same delete dialog for the open department', () => {
+    const spy = spyOn(component, 'openDeleteDialog');
+    component.departments = [{ _id: 'd1', name: 'Box Office', description: '', tls: [], volunteerCount: 0 }];
+    component.panelDeptId = 'd1';
+    component.deleteFromPanel();
+    expect(spy).toHaveBeenCalledWith(component.departments[0]);
+  });
+
   it('clicking a card opens that department in the side panel, without leaving the page', () => {
     const navSpy = spyOn(router, 'navigate');
     (fixture.nativeElement.querySelector('.dept-card') as HTMLElement).click();

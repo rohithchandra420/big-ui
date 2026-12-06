@@ -6,8 +6,10 @@ import { NotificationService } from '../../../core/notification.service';
 import { EventDetail, EventStatus, PassType, PassTypeCategory } from '../../../models/event.model';
 import { ConfirmationService } from '../../../shared/confirm-dialog/confirmation.service';
 import { LocationService } from '../../../venue-map/location.service';
-import { AdminService } from '../../admin.service';
+import { AdminService, EventOverview, PassTypeCounts } from '../../admin.service';
 import { FESTIVAL, STAY, ADDON, PASS_CATEGORY_LABELS } from '../../../core/pass-categories';
+
+const EMPTY_COUNTS: PassTypeCounts = { sold: 0, cancelled: 0, admitted: 0, banded: 0, allocated: 0, units: 0 };
 
 
 /** Beds per pass from the form: a whole number 1–20 (1 when empty). */
@@ -89,9 +91,91 @@ export class EventDetailComponent implements OnInit {
   loadDetail(id: string) {
     this.loading = true;
     this.eventService.getEventDetail(id).subscribe({
-      next: (d) => { this.detail = d; this.loading = false; this.loadBoundaryStatus(d._id); this.loadStaffCount(d._id); },
+      next: (d) => { this.detail = d; this.loading = false; this.loadBoundaryStatus(d._id); this.loadStaffCount(d._id); this.loadOverview(d._id); },
       error: () => { this.notificationService.openErrorSnackBar('Error loading event'); this.loading = false; }
     });
+  }
+
+  // ── Overview (2026-12-06): counts only — bookings, pass types, staff, setup, record ──
+  readonly FESTIVAL = FESTIVAL;
+  readonly STAY = STAY;
+  readonly ADDON = ADDON;
+  /** null = not loaded (or couldn't load: the page still works without it). */
+  overview: EventOverview | null = null;
+
+  private loadOverview(eventId: string) {
+    this.adminService.getEventOverview(eventId).subscribe({
+      next: (o) => { if (this.detail?._id === eventId) this.overview = o; },
+      error: () => { /* the tiles show … */ }
+    });
+  }
+
+  /** Numbers for one pass type row (zeros until loaded). */
+  countsOf(passTypeId: string): PassTypeCounts {
+    return this.overview?.passTypes?.[passTypeId] || EMPTY_COUNTS;
+  }
+
+  get admittedPct(): number {
+    const b = this.overview?.bookings;
+    return b && b.total ? Math.round((b.admitted / b.total) * 100) : 0;
+  }
+
+  /** "In 5 days" / "Day 2 of 4" / "Ended 3 days ago" (by calendar day, local time). */
+  get whenLabel(): string {
+    const s = this.detail?.startDate, e = this.detail?.endDate || this.detail?.startDate;
+    if (!s || !e) return '';
+    const day = (iso: string) => { const [y, m, d] = iso.substring(0, 10).split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const DAY = 86400000;
+    const start = day(s), end = day(e);
+    if (today < start) { const n = Math.round((start - today) / DAY); return n === 1 ? 'Starts tomorrow' : `In ${n} days`; }
+    if (today > end) { const n = Math.round((today - end) / DAY); return n === 1 ? 'Ended yesterday' : `Ended ${n} days ago`; }
+    return `Day ${Math.round((today - start) / DAY) + 1} of ${Math.round((end - start) / DAY) + 1}`;
+  }
+
+  // ── Pass type filter (2026-12-06): search + kind ──
+  ptSearch = '';
+  ptKind: '' | PassTypeCategory = '';
+  /** A stored list: stable identities for *ngFor. */
+  readonly ptKinds: { value: '' | PassTypeCategory; label: string }[] = [
+    { value: '', label: 'All' },
+    { value: FESTIVAL, label: PASS_CATEGORY_LABELS[FESTIVAL] },
+    { value: STAY, label: PASS_CATEGORY_LABELS[STAY] },
+    { value: ADDON, label: PASS_CATEGORY_LABELS[ADDON] },
+  ];
+
+  /** Pass types after the search box and the kind chips (same objects, so rows keep their identity). */
+  get shownPassTypes(): PassType[] {
+    const all = this.detail?.passTypes || [];
+    const s = this.ptSearch.trim().toLowerCase();
+    return all.filter(pt => (!this.ptKind || pt.category === this.ptKind)
+      && (!s || pt.name.toLowerCase().includes(s) || (pt.code || '').toLowerCase().includes(s) || (pt.externalCode || '').toLowerCase().includes(s)));
+  }
+
+  kindCount(kind: '' | PassTypeCategory): number {
+    const all = this.detail?.passTypes || [];
+    return kind ? all.filter(pt => pt.category === kind).length : all.length;
+  }
+
+  clearPtFilter() {
+    this.ptSearch = '';
+    this.ptKind = '';
+  }
+
+  trackKind(_: number, k: { value: string }): string {
+    return k.value;
+  }
+
+  trackPassType(_: number, pt: PassType): string {
+    return pt._id;
+  }
+
+  /** A setup page for this event: pick the event in the sidebar first. */
+  goTo(path: string) {
+    if (!this.detail) return;
+    this.eventService.setActiveEvent(this.detail);
+    this.router.navigate([path]);
   }
 
   // ── Venue boundary (Venue Map, story A2): drawn on the Venue Map, linked from here ──

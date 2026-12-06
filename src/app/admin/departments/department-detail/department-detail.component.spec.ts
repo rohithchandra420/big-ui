@@ -1,6 +1,6 @@
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { DepartmentDetailComponent } from './department-detail.component';
@@ -53,7 +53,7 @@ describe('DepartmentDetailComponent', () => {
     await TestBed.configureTestingModule({
       declarations: [DepartmentDetailComponent, AppSelectComponent, AppOptionComponent],
       imports: [
-        MatAutocompleteModule, ReactiveFormsModule
+        MatAutocompleteModule, ReactiveFormsModule, FormsModule
       ],
       providers: [
         { provide: AdminService, useValue: adminServiceSpy },
@@ -71,6 +71,95 @@ describe('DepartmentDetailComponent', () => {
     component.deptId = 'd1';
     component.reset();
     fixture.detectChanges();
+  });
+
+  describe('panel view (2026-12-06)', () => {
+    const rich: DeptDetail = {
+      ...mockDetail,
+      createdAt: '2026-11-12T10:00:00.000Z', updatedAt: '2026-12-04T09:00:00.000Z',
+      tls: [{ _id: 'tl1', name: 'Alice TL', role: 'TL', reportedAt: '2026-12-02T08:00:00.000Z', markedToday: ['morning'] }],
+      volunteers: Array.from({ length: 11 }, (_, i) => ({
+        _id: 'v' + i, name: (i === 3 ? 'Kai Rowan' : 'Vol ' + i), role: 'VOL', departments: [],
+        reportedAt: i < 4 ? '2026-12-03T08:00:00.000Z' : null, markedToday: i < 2 ? ['morning', 'afternoon'] : []
+      })),
+      grants: [{ _id: 'g1', name: 'Ana Quill', role: 'VOL', home: 'Helpdesk', tier: 'write' }],
+      openTasks: 3,
+      mapItems: { pins: 2, areas: 1 }
+    };
+    const el = () => fixture.nativeElement as HTMLElement;
+
+    beforeEach(() => {
+      adminServiceSpy.getDepartmentDetail.and.returnValue(of(rich));
+      component.eventId = 'e1';
+      component.eventName = 'BiG 2026';
+      component.reset();
+      fixture.detectChanges();
+    });
+
+    it('shows the numbers: reported and marked today per slot', () => {
+      expect(component.memberCount).toBe(12);
+      expect(component.reportedCount).toBe(5);
+      expect(component.markedToday).toEqual({ morning: 3, afternoon: 2, night: 0 });
+      const tiles = Array.from(el().querySelectorAll('.dd-tile')).map(t => t.textContent || '');
+      expect(tiles[2]).toContain('5 of 12');
+      expect(tiles[3]).toContain('M 3 · A 2 · N 0');
+    });
+
+    it('lists people as rows with role and Reported', () => {
+      const rows = Array.from(el().querySelectorAll('.dd-person')).map(r => r.textContent || '');
+      expect(rows[0]).toContain('Alice TL');
+      expect(rows[0]).toContain('TL');
+      expect(rows[0]).toContain('Reported');
+      expect(rows.some(r => r.includes('Not reported yet'))).toBeTrue();
+    });
+
+    it('long lists show 8 rows until "Show all"; a search shows every match', () => {
+      expect(component.shownVolunteerRows.length).toBe(8);
+      const more = Array.from(el().querySelectorAll('.dd-more')).map(b => b as HTMLButtonElement);
+      expect(more[0].textContent).toContain('Show all 11');
+      more[0].click();
+      fixture.detectChanges();
+      expect(component.shownVolunteerRows.length).toBe(11);
+      component.showAllVols = false;
+      component.memberSearch = 'vol';
+      expect(component.shownVolunteerRows.length).toBe(10);
+    });
+
+    it('searches volunteers when there are more than 10', () => {
+      expect(el().querySelector('.dd-search')).toBeTruthy();
+      component.memberSearch = 'kai';
+      expect(component.shownVolunteers.map(v => v.name)).toEqual(['Kai Rowan']);
+    });
+
+    it('shows extra access, linked work and the record', () => {
+      const text = el().textContent || '';
+      expect(text).toContain('Ana Quill');
+      expect(text).toContain('Helpdesk');
+      expect(el().querySelector('.dd-tier.lv-write')).toBeTruthy();
+      expect(text).toContain('3 open tasks');
+      expect(text).toContain('2 pins · 1 area');
+      expect(text).toContain('Created');
+    });
+
+    it('Edit panel: Team Leads as rows with Remove, the key card, and the Volunteers link', () => {
+      component.enterEditMode();
+      component.onTlSelected({ _id: 'tl2', name: 'Carol DIR' });
+      fixture.detectChanges();
+      const rows = Array.from(el().querySelectorAll('.dd-edit ~ .section .dd-person, .section .dd-person')).map(r => r.textContent || '');
+      expect(rows.some(r => r.includes('Carol DIR') && r.includes('Added'))).toBeTrue();
+      expect(component.isNewTl('tl1')).toBeFalse();
+      expect(el().querySelector('.dd-keycard')?.textContent).toContain('The key is fixed');
+      expect(el().textContent).toContain('Assign volunteers');
+      (el().querySelector('.dd-remove') as HTMLButtonElement).click();
+      expect(component.editedTls.map(t => t._id)).toEqual(['tl2']);
+    });
+
+    it('Delete in the footer asks the page to delete', () => {
+      const spy = jasmine.createSpy('deleteRequested');
+      component.deleteRequested.subscribe(spy);
+      (el().querySelector('.panel-actions .dd-delete') as HTMLButtonElement).click();
+      expect(spy).toHaveBeenCalled();
+    });
   });
 
   it('loads the department and shows its details first (view mode)', () => {

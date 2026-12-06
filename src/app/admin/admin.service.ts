@@ -13,14 +13,50 @@ export interface DeptSummary {
   notOnEvent?: number;
 }
 
+export interface PassTypeCounts { sold: number; cancelled: number; admitted: number; banded: number; allocated: number; units: number; }
+
+export interface EventOverview {
+  createdBy: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  bookings: { total: number; cancelled: number; admitted: number; byKind: { [kind: string]: number } };
+  /** By pass type id. */
+  passTypes: { [passTypeId: string]: PassTypeCounts };
+  staff: { count: number; departments: number };
+  setup: {
+    boundary: boolean; messPlan: boolean; workshops: number; musicStages: number; washFacilities: number;
+    stayUnits: number; publicPage: boolean; salesSync: boolean; backupGate: { limit: number; on: number };
+    ticketEmailCustom: boolean; checkinEmailCustom: boolean;
+  };
+}
+
+/** A department member as the panel shows them (2026-12-06: role, Reported, today's marks). */
+export interface DeptMember {
+  _id: string;
+  name: string;
+  avatarVersion?: number;
+  role?: string;
+  reportedAt?: string | null;
+  /** Slots marked today under this department ('morning' | 'afternoon' | 'night'). */
+  markedToday?: string[];
+}
+
 export interface DeptDetail {
   _id: string;
   name: string;
   key?: string;
   description: string;
-  tls: { _id: string; name: string; avatarVersion?: number }[];
-  volunteers: { _id: string; name: string; avatarVersion?: number; departments: any[] }[];
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  tls: DeptMember[];
+  volunteers: (DeptMember & { departments: any[] })[];
   notOnEvent?: number;
+  /** People outside the department with a grant on its key (on the event's staff list). */
+  grants?: { _id: string; name: string; avatarVersion?: number; role: string; home: string; tier: 'read' | 'write' | 'manage' }[];
+  /** Open Tasks sent to the department (BiG-wide or for the event). */
+  openTasks?: number;
+  /** Venue Map pins / areas it owns for the event. */
+  mapItems?: { pins: number; areas: number };
 }
 
 /** One spreadsheet row for Bulk Add users. `row` = its row number in the sheet. */
@@ -85,6 +121,11 @@ export class AdminService {
     /** eventId (staff list R2): count only that event's staff; the rest come back as notOnEvent. */
     getDepartmentsSummary(eventId = '') {
         return this.http.get<DeptSummary[]>(this.url + '/admin/departments/summary', { params: eventId ? { event: eventId } : {} });
+    }
+
+    /** Admin › Events page overview: counts only (2026-12-06). */
+    getEventOverview(eventId: string) {
+        return this.http.get<EventOverview>(this.url + '/admin/events/' + eventId + '/overview');
     }
 
     getDepartmentDetail(id: string, eventId = '') {

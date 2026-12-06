@@ -3,15 +3,15 @@
     <div class="page-ph-title">Event details</div>
     <div class="page-ph-sub" *ngIf="detail">{{ detail.name }}</div>
   </div>
-  <!-- Page action sits on the right of the header, like the other pages' buttons -->
-  <button class="btn-edit" *ngIf="!loading && detail && !editMode" (click)="enterEditMode()">
-    <mat-icon>edit</mat-icon> Edit
-  </button>
+  <div class="ph-actions" *ngIf="!loading && detail">
+    <button type="button" class="pill-btn" (click)="openVenueMap()"><mat-icon>map</mat-icon>Venue Map</button>
+    <button type="button" class="pill-btn primary btn-edit" (click)="enterEditMode()"><mat-icon>edit</mat-icon>Edit event</button>
+  </div>
   <!-- Navigation Tabs: Back to Events + Admin's pages (replaces the old "← Events" link) -->
   <app-section-header></app-section-header>
 </div>
 
-<div class="detail-page">
+<div class="ev-page">
 
   <div *ngIf="loading" class="loading-wrap">
     <mat-spinner diameter="40"></mat-spinner>
@@ -19,144 +19,261 @@
 
   <ng-container *ngIf="!loading && detail">
 
-    <!-- ── VIEW MODE ─────────────────────────────────────── -->
-    <ng-container *ngIf="!editMode">
-      <div class="event-title-row">
-        <h2 class="event-title">{{ detail.name }}</h2>
+    <!-- Header card: name, status, description, four tiles -->
+    <section class="ev-card ev-hero">
+      <div class="ev-title-row">
+        <h2 class="ev-title">{{ detail.name }}</h2>
         <span class="status-chip" [class]="'status-' + detail.status">{{ detail.status | titlecase }}</span>
       </div>
-      <p class="event-desc" *ngIf="detail.description">{{ detail.description }}</p>
-      <p class="event-desc muted" *ngIf="!detail.description">No description</p>
-      <p class="event-desc muted">Ticket email: {{ hasCustomEmailWording ? 'custom wording' : 'default wording' }}</p>
-      <p class="event-desc muted">Early Check-In email: {{ hasCustomCheckinWording ? 'custom wording' : 'default wording' }}</p>
-      <p class="event-desc muted venue-line" *ngIf="hasBoundary !== null">
-        Venue boundary: {{ hasBoundary ? 'drawn' : 'not drawn yet' }}
-        <button type="button" class="btn-sm-outline" (click)="openVenueMap()">
-          {{ hasBoundary ? 'View on Venue Map' : 'Draw on Venue Map' }}</button>
-      </p>
-      <p class="event-desc muted venue-line" *ngIf="staffCount !== null">
-        Staff: {{ staffCount }} {{ staffCount === 1 ? 'person' : 'people' }} (incl. Developers, Directors and Admins)
-        <button type="button" class="btn-sm-outline" (click)="openStaff()">Manage on Users page</button>
-      </p>
-      <p class="event-desc muted venue-line">
-        Sales system: {{ detail.salesSync ? 'new bookings come into this event' : 'off' }}
-        <button type="button" class="toggle-chip" [class.on]="detail.salesSync" [disabled]="savingSync"
-                [attr.aria-pressed]="!!detail.salesSync" (click)="toggleSalesSync()">
-          <mat-icon>{{ detail.salesSync ? 'sync' : 'sync_disabled' }}</mat-icon>
-          {{ detail.salesSync ? 'On' : 'Off' }}
-        </button>
-      </p>
-      <p class="event-dates" *ngIf="detail.startDate || detail.endDate">
-        {{ detail.startDate | date:'mediumDate' }} – {{ detail.endDate | date:'mediumDate' }}
-      </p>
+      <p class="ev-desc" *ngIf="detail.description">{{ detail.description }}</p>
+      <p class="ev-desc muted" *ngIf="!detail.description">No description</p>
 
-      <section class="section">
-        <div class="section-hd">
-          <h3 class="section-title">
-            <mat-icon class="section-icon teal">confirmation_number</mat-icon>
-            Pass Types ({{ detail.passTypes.length }})
-          </h3>
-          <button class="btn-sm-outline" *ngIf="!addingPassType" (click)="startAddPassType()">+ Add Pass Type</button>
-        </div>
-
-        <div class="pass-type-list" *ngIf="detail.passTypes.length > 0">
-          <div class="pass-type-row" *ngFor="let pt of detail.passTypes">
-            <span class="pt-name">{{ pt.name }}</span>
-            <span class="cat-chip" [class]="'cat-' + pt.category">{{ categoryLabels[pt.category] || pt.category }}</span>
-            <span class="code-chip" *ngIf="pt.category === 'stay_pass'" [class.code-chip-unset]="!pt.code">{{ pt.code || 'no code' }}</span>
-            <span class="code-chip" *ngIf="pt.category === 'stay_pass'" title="Beds per pass: one Festival Pass per bed">{{ pt.beds || 1 }} {{ (pt.beds || 1) === 1 ? 'bed' : 'beds' }}</span>
-            <span class="code-chip pt-ext-chip" *ngIf="pt.externalCode" title="Sales system code">{{ pt.externalCode }}</span>
-            <div class="pt-actions">
-              <button class="btn-sm-outline" (click)="startEditPassType(pt)">Edit</button>
-              <button class="btn-sm-danger" (click)="deletePassType(pt)">Delete</button>
-            </div>
+      <div class="ev-tiles">
+        <div class="ev-tile">
+          <mat-icon class="ms-fill">calendar_month</mat-icon>
+          <div><small>When</small>
+            <b>{{ detail.startDate || detail.endDate ? (detail.startDate | date: 'd MMM') + ' – ' + (detail.endDate | date: 'd MMM y') : 'No dates' }}</b>
+            <span class="ev-tile-sub" *ngIf="whenLabel">{{ whenLabel }}</span>
           </div>
         </div>
-        <p class="empty-text" *ngIf="detail.passTypes.length === 0">No pass types yet.</p>
-      </section>
-
-      <!-- Add / edit pass type: slide panel (side on desktop, bottom sheet on phones) -->
-      <app-slide-panel [open]="passTypePanelOpen" icon="confirmation_number" [title]="passTypePanelTitle"
-                       [subtitle]="detail.name" (closed)="closePassTypePanel()">
-        <form class="pt-panel-form" *ngIf="passTypePanelOpen" [formGroup]="passTypePanelForm" (ngSubmit)="savePassTypePanel()">
-          <div class="field">
-            <label for="pt-name">Name *</label>
-            <input id="pt-name" type="text" formControlName="name" maxlength="60" placeholder="e.g. Festival Ticket">
+        <div class="ev-tile">
+          <mat-icon class="ms-fill">confirmation_number</mat-icon>
+          <div><small>Bookings</small>
+            <b>{{ overview ? (overview.bookings.total | number) + ' ' + (overview.bookings.total === 1 ? 'pass' : 'passes') : '…' }}</b>
+            <span class="ev-tile-sub" *ngIf="overview">Festival {{ overview.bookings.byKind[FESTIVAL] || 0 }} · Stay {{ overview.bookings.byKind[STAY] || 0 }} · Add-on {{ overview.bookings.byKind[ADDON] || 0 }}</span>
           </div>
-          <div class="field">
-            <label>Category *</label>
-            <app-select formControlName="category" aria-label="Category">
-              <app-option *ngFor="let c of categories" [value]="c">{{ categoryLabels[c] }}</app-option>
-            </app-select>
+        </div>
+        <div class="ev-tile">
+          <mat-icon class="ms-fill">how_to_reg</mat-icon>
+          <div><small>Admitted</small>
+            <b>{{ overview ? (overview.bookings.admitted | number) : '…' }}<ng-container *ngIf="overview?.bookings?.total"> · {{ admittedPct }}%</ng-container></b>
+            <span class="ev-tile-sub" *ngIf="overview?.bookings?.cancelled">+ {{ overview!.bookings.cancelled }} cancelled</span>
           </div>
-          <div class="field">
-            <label for="pt-ext">Sales system code</label>
-            <input id="pt-ext" type="text" formControlName="externalCode" maxlength="40" class="pt-ext" placeholder="e.g. pass_3day" autocomplete="off">
-            <p class="pt-hint">The item code in the sales system's file, so Import from sales system finds this pass type. No spaces. Optional.</p>
+        </div>
+        <div class="ev-tile">
+          <mat-icon class="ms-fill">badge</mat-icon>
+          <div><small>Staff</small>
+            <b>{{ overview ? overview.staff.count + ' on the list' : (staffCount !== null ? staffCount + ' on the list' : '…') }}</b>
+            <span class="ev-tile-sub" *ngIf="overview">{{ overview.staff.departments }} {{ overview.staff.departments === 1 ? 'department' : 'departments' }}</span>
           </div>
-          <ng-container *ngIf="passTypePanelForm.value.category === 'stay_pass'">
-            <div class="field">
-              <label for="pt-code">Code</label>
-              <input id="pt-code" type="text" formControlName="code" maxlength="4" class="pt-code" placeholder="e.g. SO">
-              <p class="pt-hint">Short prefix for unit numbers, e.g. SO → SO1, SO2. Can be set later.</p>
-            </div>
-            <div class="field">
-              <label for="pt-beds">Beds per pass</label>
-              <input id="pt-beds" type="number" formControlName="beds" min="1" max="20" class="pt-beds">
-              <p class="pt-hint">One Festival Pass per bed (1–20).</p>
-            </div>
-          </ng-container>
-          <div class="pt-panel-acts">
-            <button type="button" class="btn-ghost" (click)="closePassTypePanel()">Cancel</button>
-            <button type="submit" class="btn-cta" [disabled]="passTypePanelForm.invalid || savingPassType">
-              {{ savingPassType ? 'Saving…' : (addingPassType ? 'Add pass type' : 'Save') }}
-            </button>
-          </div>
-        </form>
-      </app-slide-panel>
-
-      <section class="section" *ngIf="detail.tents.length > 0">
-        <h3 class="section-title">
-          <mat-icon class="section-icon pink">cabin</mat-icon>
-          Tents ({{ detail.tents.length }})
-        </h3>
-        <p class="field-hint">Full tent management stays on the Accommodation page for now — this is just a count.</p>
-      </section>
-
-      <div class="danger-zone">
-        <button class="btn-danger" (click)="deleteEvent()">Delete Event</button>
+        </div>
       </div>
-    </ng-container>
+    </section>
 
-    <!-- ── EDIT MODE ──────────────────────────────────────── -->
-    <ng-container *ngIf="editMode">
-      <form [formGroup]="editForm" class="card">
+    <div class="ev-grid">
+      <div class="ev-col">
+        <!-- Pass types with numbers -->
+        <section class="ev-card">
+          <div class="ev-h-row">
+            <h3 class="ev-h">Pass types <span class="count">{{ detail.passTypes.length }}</span></h3>
+            <button type="button" class="pill-btn" *ngIf="!addingPassType" (click)="startAddPassType()"><mat-icon>add</mat-icon>Add pass type</button>
+          </div>
+
+          <!-- Filter: search + kind (2026-12-06) -->
+          <div class="ev-pt-filter" *ngIf="detail.passTypes.length > 3">
+            <label class="search-field ev-pt-search">
+              <mat-icon>search</mat-icon>
+              <input type="search" [(ngModel)]="ptSearch" placeholder="Search name or code" aria-label="Search pass types">
+            </label>
+            <div class="ev-pt-kinds" role="radiogroup" aria-label="Pass kind">
+              <button type="button" class="toggle-chip" role="radio" *ngFor="let k of ptKinds; trackBy: trackKind"
+                      [class.on]="ptKind === k.value" [attr.aria-checked]="ptKind === k.value" (click)="ptKind = k.value">
+                {{ k.label }} <span class="ev-kind-n">{{ kindCount(k.value) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <ul class="ev-pts" *ngIf="shownPassTypes.length > 0">
+            <li class="ev-pt" *ngFor="let pt of shownPassTypes; trackBy: trackPassType">
+              <div class="ev-pt-main">
+                <span class="pt-name">{{ pt.name }}</span>
+                <div class="ev-pt-chips">
+                  <span class="cat-chip" [class]="'cat-' + pt.category">{{ categoryLabels[pt.category] || pt.category }}</span>
+                  <span class="code-chip" *ngIf="pt.category === 'stay_pass'" [class.code-chip-unset]="!pt.code">{{ pt.code || 'no code' }}</span>
+                  <span class="code-chip" *ngIf="pt.category === 'stay_pass'" title="Beds per pass: one Festival Pass per bed">{{ pt.beds || 1 }} {{ (pt.beds || 1) === 1 ? 'bed' : 'beds' }}</span>
+                  <span class="code-chip pt-ext-chip" *ngIf="pt.externalCode" title="Sales system code">{{ pt.externalCode }}</span>
+                </div>
+              </div>
+              <div class="ev-pt-nums" *ngIf="countsOf(pt._id) as c">
+                <span><b>{{ c.sold }}</b> sold</span>
+                <span *ngIf="pt.category === 'festival_pass'"><b>{{ c.admitted }}</b> admitted</span>
+                <span *ngIf="pt.category === 'festival_pass'"><b>{{ c.banded }}</b> bands</span>
+                <ng-container *ngIf="pt.category === 'stay_pass'">
+                  <span><b>{{ c.units }}</b> {{ c.units === 1 ? 'unit' : 'units' }}</span>
+                  <span><b>{{ c.allocated }}</b> allocated</span>
+                </ng-container>
+                <span class="ev-cancelled" *ngIf="c.cancelled">+ {{ c.cancelled }} cancelled</span>
+              </div>
+              <div class="pt-actions">
+                <button class="btn-sm-outline" (click)="startEditPassType(pt)">Edit</button>
+                <button class="btn-sm-danger" (click)="deletePassType(pt)">Delete</button>
+              </div>
+            </li>
+          </ul>
+          <p class="empty-text" *ngIf="detail.passTypes.length === 0">No pass types yet.</p>
+          <p class="empty-text" *ngIf="detail.passTypes.length > 0 && shownPassTypes.length === 0">No pass type matches. <button type="button" class="ev-go" (click)="clearPtFilter()">Clear filter</button></p>
+          <p class="ev-note" *ngIf="detail.tents.length > 0">{{ detail.tents.length }} {{ detail.tents.length === 1 ? 'tent' : 'tents' }} in Accommodation for this event.</p>
+        </section>
+
+        <!-- Record -->
+        <section class="ev-card">
+          <h3 class="ev-h">Record</h3>
+          <dl class="ev-kv">
+            <dt>Created</dt>
+            <dd>{{ overview?.createdAt ? (overview!.createdAt | date: 'd MMM y') : '—' }}<ng-container *ngIf="overview?.createdBy"> by {{ overview!.createdBy }}</ng-container></dd>
+            <dt>Last changed</dt>
+            <dd>{{ overview?.updatedAt ? (overview!.updatedAt | date: 'd MMM y, h:mm a') : '—' }}</dd>
+          </dl>
+        </section>
+      </div>
+
+      <div class="ev-col">
+        <!-- Setup checklist -->
+        <section class="ev-card">
+          <h3 class="ev-h">Setup checklist</h3>
+          <ul class="ev-check">
+            <li [class.done]="hasBoundary">
+              <mat-icon class="ms-fill">{{ hasBoundary ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span>Venue boundary {{ hasBoundary === null ? '' : hasBoundary ? 'drawn' : 'not drawn yet' }}</span>
+              <button type="button" class="ev-go" (click)="openVenueMap()">{{ hasBoundary ? 'View' : 'Draw' }}</button>
+            </li>
+            <li [class.done]="detail.passTypes.length > 0">
+              <mat-icon class="ms-fill">{{ detail.passTypes.length ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span>Pass types: {{ detail.passTypes.length }}</span>
+            </li>
+            <li [class.done]="(overview?.staff?.count ?? staffCount ?? 0) > 0">
+              <mat-icon class="ms-fill">{{ (overview?.staff?.count ?? staffCount ?? 0) > 0 ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span>Staff list: {{ overview?.staff?.count ?? staffCount ?? '…' }} (incl. Developers, Directors and Admins)</span>
+              <button type="button" class="ev-go" (click)="openStaff()">Users</button>
+            </li>
+            <ng-container *ngIf="overview as o">
+              <li [class.done]="o.setup.messPlan">
+                <mat-icon class="ms-fill">{{ o.setup.messPlan ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Mess plan {{ o.setup.messPlan ? 'set' : 'not set' }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/hospitality/setup')">Hospitality</button>
+              </li>
+              <li [class.done]="o.setup.stayUnits > 0">
+                <mat-icon class="ms-fill">{{ o.setup.stayUnits ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Staff stay units: {{ o.setup.stayUnits }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/hospitality/stay')">Stay</button>
+              </li>
+              <li [class.done]="o.setup.workshops > 0">
+                <mat-icon class="ms-fill">{{ o.setup.workshops ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Workshops: {{ o.setup.workshops }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/workshops/setup')">Workshops</button>
+              </li>
+              <li [class.done]="o.setup.musicStages > 0">
+                <mat-icon class="ms-fill">{{ o.setup.musicStages ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Music stages: {{ o.setup.musicStages }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/music/setup')">Music</button>
+              </li>
+              <li [class.done]="o.setup.washFacilities > 0">
+                <mat-icon class="ms-fill">{{ o.setup.washFacilities ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>WASH facilities: {{ o.setup.washFacilities }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/wash/setup')">WASH</button>
+              </li>
+              <li [class.done]="o.setup.publicPage">
+                <mat-icon class="ms-fill">{{ o.setup.publicPage ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                <span>Public page {{ o.setup.publicPage ? 'on for this event' : 'off' }}</span>
+                <button type="button" class="ev-go" (click)="goTo('/admin/public-page')">Public Page</button>
+              </li>
+              <li class="ev-info">
+                <mat-icon class="ms-fill">phonelink_lock</mat-icon>
+                <span>Backup gate: up to {{ o.setup.backupGate.limit }} {{ o.setup.backupGate.limit === 1 ? 'phone' : 'phones' }} · {{ o.setup.backupGate.on }} on now</span>
+              </li>
+              <li class="ev-info">
+                <mat-icon class="ms-fill">mail</mat-icon>
+                <span>Ticket email: {{ hasCustomEmailWording ? 'custom wording' : 'default wording' }} · Early Check-In: {{ hasCustomCheckinWording ? 'custom' : 'default' }}</span>
+                <button type="button" class="ev-go" (click)="enterEditMode()">Edit</button>
+              </li>
+            </ng-container>
+            <li class="ev-info">
+              <mat-icon class="ms-fill">{{ detail.salesSync ? 'sync' : 'sync_disabled' }}</mat-icon>
+              <span>Sales system: {{ detail.salesSync ? 'new bookings come into this event' : 'off' }}</span>
+              <button type="button" class="toggle-chip" [class.on]="detail.salesSync" [disabled]="savingSync"
+                      [attr.aria-pressed]="!!detail.salesSync" (click)="toggleSalesSync()">{{ detail.salesSync ? 'On' : 'Off' }}</button>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Danger zone -->
+        <section class="ev-card ev-danger">
+          <h3 class="ev-h">Danger zone</h3>
+          <p class="ev-note">Deleting removes the event for good. Events with real bookings can't be deleted.</p>
+          <button class="btn-danger" (click)="deleteEvent()"><mat-icon>delete</mat-icon> Delete event</button>
+        </section>
+      </div>
+    </div>
+
+    <!-- Add / edit pass type: slide panel (side on desktop, bottom sheet on phones) -->
+    <app-slide-panel [open]="passTypePanelOpen" icon="confirmation_number" [title]="passTypePanelTitle"
+                     [subtitle]="detail.name" (closed)="closePassTypePanel()">
+      <form class="pt-panel-form" *ngIf="passTypePanelOpen" [formGroup]="passTypePanelForm" (ngSubmit)="savePassTypePanel()">
+        <div class="field">
+          <label for="pt-name">Name *</label>
+          <input id="pt-name" type="text" formControlName="name" maxlength="60" placeholder="e.g. Festival Ticket">
+        </div>
+        <div class="field">
+          <label>Category *</label>
+          <app-select formControlName="category" aria-label="Category">
+            <app-option *ngFor="let c of categories" [value]="c">{{ categoryLabels[c] }}</app-option>
+          </app-select>
+        </div>
+        <div class="field">
+          <label for="pt-ext">Sales system code</label>
+          <input id="pt-ext" type="text" formControlName="externalCode" maxlength="40" class="pt-ext" placeholder="e.g. pass_3day" autocomplete="off">
+          <p class="pt-hint">The item code in the sales system's file, so Import from sales system finds this pass type. No spaces. Optional.</p>
+        </div>
+        <ng-container *ngIf="passTypePanelForm.value.category === 'stay_pass'">
+          <div class="field">
+            <label for="pt-code">Code</label>
+            <input id="pt-code" type="text" formControlName="code" maxlength="4" class="pt-code" placeholder="e.g. SO">
+            <p class="pt-hint">Short prefix for unit numbers, e.g. SO → SO1, SO2. Can be set later.</p>
+          </div>
+          <div class="field">
+            <label for="pt-beds">Beds per pass</label>
+            <input id="pt-beds" type="number" formControlName="beds" min="1" max="20" class="pt-beds">
+            <p class="pt-hint">One Festival Pass per bed (1–20).</p>
+          </div>
+        </ng-container>
+        <div class="pt-panel-acts">
+          <button type="button" class="btn-ghost" (click)="closePassTypePanel()">Cancel</button>
+          <button type="submit" class="btn-cta" [disabled]="passTypePanelForm.invalid || savingPassType">
+            {{ savingPassType ? 'Saving…' : (addingPassType ? 'Add pass type' : 'Save') }}
+          </button>
+        </div>
+      </form>
+    </app-slide-panel>
+
+    <!-- Edit event: slide panel (2026-12-06; was a full-page form) -->
+    <app-slide-panel [open]="editMode" icon="edit_calendar" title="Edit event" [subtitle]="detail.name" (closed)="cancelEdit()">
+      <form [formGroup]="editForm" class="ev-edit" *ngIf="editMode" (ngSubmit)="save()">
 
         <div class="field">
-          <label>Name *</label>
-          <input type="text" formControlName="name" maxlength="60">
+          <label for="ev-name">Name *</label>
+          <input id="ev-name" type="text" formControlName="name" maxlength="60">
           <span class="field-error" *ngIf="editForm.get('name')?.hasError('required')">Name is required</span>
         </div>
 
         <div class="field">
-          <label>Description</label>
-          <textarea formControlName="description" rows="3" maxlength="500"></textarea>
+          <label for="ev-desc">Description</label>
+          <textarea id="ev-desc" formControlName="description" rows="3" maxlength="500"></textarea>
         </div>
 
         <div class="form-two-col">
           <div class="field">
-            <label>Start date</label>
-            <app-date formControlName="startDate" ariaLabel="Start date"></app-date>
+            <label for="ev-start">Start date</label>
+            <app-date formControlName="startDate" inputId="ev-start" ariaLabel="Start date"></app-date>
           </div>
           <div class="field">
-            <label>End date</label>
-            <app-date formControlName="endDate" ariaLabel="End date"></app-date>
+            <label for="ev-end">End date</label>
+            <app-date formControlName="endDate" inputId="ev-end" ariaLabel="End date"></app-date>
           </div>
         </div>
 
         <div class="field">
           <label>Status</label>
-          <app-select formControlName="status">
+          <app-select formControlName="status" aria-label="Status">
             <app-option *ngFor="let s of statuses" [value]="s">{{ s | titlecase }}</app-option>
           </app-select>
           <p class="field-hint">Only <strong>Active</strong> events are visible to TL/VOL — Draft and Archived are admin-only.</p>
@@ -169,28 +286,26 @@
           <p class="field-hint">Phones that can Admit with no connection at the same time (1–10). More phones = more copies of the guest list on phones.</p>
         </div>
 
-        <div class="divider"></div>
-        <div class="section-lbl">Ticket email</div>
-        <p class="field-hint" style="margin-top: 0;">
+        <div class="ev-edit-sec">Ticket email</div>
+        <p class="field-hint ev-edit-hint">
           Wording of the ticket email buyers get for this event. Leave empty to use the default shown in grey.
           You can use {{ "{name}" }}, {{ "{first_name}" }}, {{ "{order_id}" }}, {{ "{booking_id}" }} (Booking ID, else the order number) and {{ "{event}" }}.
         </p>
 
         <div class="field">
-          <label>Subject</label>
-          <input type="text" formControlName="emailSubject" maxlength="200" [placeholder]="defaultEmailSubject">
+          <label for="ev-email-subject">Subject</label>
+          <input id="ev-email-subject" type="text" formControlName="emailSubject" maxlength="200" [placeholder]="defaultEmailSubject">
           <span class="field-error" *ngIf="editForm.get('emailSubject')?.hasError('maxlength')">200 characters at most</span>
         </div>
 
         <div class="field">
-          <label>Intro paragraph</label>
-          <textarea formControlName="emailIntro" rows="4" maxlength="2000" [placeholder]="defaultEmailIntro"></textarea>
+          <label for="ev-email-intro">Intro paragraph</label>
+          <textarea id="ev-email-intro" formControlName="emailIntro" rows="4" maxlength="2000" [placeholder]="defaultEmailIntro"></textarea>
           <span class="field-error" *ngIf="editForm.get('emailIntro')?.hasError('maxlength')">2000 characters at most</span>
         </div>
 
-        <div class="divider"></div>
-        <div class="section-lbl">Early Check-In email</div>
-        <p class="field-hint" style="margin-top: 0;">
+        <div class="ev-edit-sec">Early Check-In email</div>
+        <p class="field-hint ev-edit-hint">
           Wording of the email with the link to fill in Festival Pass details. Leave empty to use the default shown in grey.
           The same {{ "{words}" }} work here. The button, the link and its end date are added for you.
         </p>
@@ -207,14 +322,14 @@
           <span class="field-error" *ngIf="editForm.get('checkinIntro')?.hasError('maxlength')">2000 characters at most</span>
         </div>
 
-        <div class="form-actions">
+        <div class="pt-panel-acts">
           <button type="button" class="btn-ghost" (click)="cancelEdit()">Cancel</button>
-          <button type="button" class="btn-cta" [disabled]="editForm.invalid || saving" (click)="save()">
+          <button type="submit" class="btn-cta" [disabled]="editForm.invalid || saving">
             {{ saving ? 'Saving…' : 'Save' }}
           </button>
         </div>
       </form>
-    </ng-container>
+    </app-slide-panel>
 
   </ng-container>
 </div>
