@@ -51,6 +51,21 @@ export class ProfileService {
     return this.http.get<{ stays: { _id: string; from: string; to: string; unit: string; type: string; icon: string; area: { _id: string; name: string } | null; movedInAt: string | null; movedOutAt: string | null }[] }>(this.url + '/user/me/stay', { params: new HttpParams().set('event', eventId) });
   }
 
+  /** Own name (2 to 60 characters). The answer is the name as stored. */
+  setName(name: string) {
+    return this.http.patch<{ name: string }>(this.url + '/user/me/name', { name });
+  }
+
+  /** Whether you have a staff wrist band linked for an event (never the code). */
+  getMyBand(eventId: string) {
+    return this.http.get<{ linked: boolean; linkedAt: string | null }>(this.url + '/user/me/band', { params: new HttpParams().set('event', eventId) });
+  }
+
+  /** Change your own password; every other device is signed out. */
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.http.patch<{ message: string }>(this.url + '/user/me/password', { currentPassword, newPassword });
+  }
+
   getProfileDetails(userId: string) {
     return this.http.get<User>(this.url + "/user/profile", {
       params: new HttpParams().set('id', userId),

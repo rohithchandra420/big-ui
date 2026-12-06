@@ -1,6 +1,7 @@
 import { Component, ElementRef, Inject, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 
 import { CropShape, ImageCropperComponent } from '../image-cropper/image-cropper.component';
 
@@ -33,7 +34,7 @@ const MAX_INPUT_BYTES = 15 * 1024 * 1024;
  */
 @Component({
   standalone: true,
-  imports: [CommonModule, MatDialogModule, ImageCropperComponent],
+  imports: [CommonModule, MatDialogModule, MatIconModule, ImageCropperComponent],
   selector: 'app-photo-picker-dialog',
   templateUrl: './photo-picker-dialog.component.html',
   styleUrls: ['./photo-picker-dialog.component.css']

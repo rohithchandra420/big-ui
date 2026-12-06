@@ -5,15 +5,15 @@
 
   <!-- Step 1: choose a source -->
   <div class="pp-choose" *ngIf="step === 'choose'">
-    <button type="button" class="pp-option" (click)="chooseFile()">
-      <span class="pp-option-icon" aria-hidden="true">🖼️</span>
-      <span class="pp-option-label">Upload photo</span>
-      <span class="pp-option-sub">From your device</span>
+    <button type="button" class="choice-tile pp-option" (click)="chooseFile()">
+      <span class="choice-tile-ic" aria-hidden="true"><mat-icon class="ms-fill">add_photo_alternate</mat-icon></span>
+      <span class="choice-tile-name">Upload photo</span>
+      <span class="choice-tile-short">From your device</span>
     </button>
-    <button type="button" class="pp-option" (click)="startCamera()" [disabled]="!cameraSupported">
-      <span class="pp-option-icon" aria-hidden="true">📷</span>
-      <span class="pp-option-label">Take photo</span>
-      <span class="pp-option-sub">{{ cameraSupported ? 'Use your camera' : 'Not available in this browser' }}</span>
+    <button type="button" class="choice-tile pp-option" (click)="startCamera()" [disabled]="!cameraSupported">
+      <span class="choice-tile-ic" aria-hidden="true"><mat-icon class="ms-fill">photo_camera</mat-icon></span>
+      <span class="choice-tile-name">Take photo</span>
+      <span class="choice-tile-short">{{ cameraSupported ? 'Use your camera' : 'Not available in this browser' }}</span>
     </button>
     <input #fileInput type="file" accept="image/*" hidden (change)="onFileSelected($event)">
   </div>

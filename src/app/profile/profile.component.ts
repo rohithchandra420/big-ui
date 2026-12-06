@@ -1,7 +1,6 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ProfileService } from './profile.service';
-import { Subscription, distinctUntilChanged, lastValueFrom } from 'rxjs';
+import { Subscription, distinctUntilChanged } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { NotificationService } from '../core/notification.service';
 import { DepartmentService, MyAttendanceRecord } from '../core/department.service';
@@ -9,10 +8,10 @@ import { deptShortCode } from '../core/department.utils';
 import { AvatarService } from '../core/avatar.service';
 import { ConfirmationService } from '../shared/confirm-dialog/confirmation.service';
 import { EventService } from '../core/event.service';
-import { PHONE_PATTERN } from '../core/phone';
 import { OfflineCacheService, isOfflineNoCopy } from '../core/offline/offline-cache.service';
 import { ConnectionService } from '../core/offline/connection.service';
 import { AsOfMode, asOfMode } from '../shared/offline-asof/offline-asof.component';
+import { ProfileEditValues } from './profile-edit/profile-edit.component';
 
 interface PermissionEntry {
   moduleKey: string;
@@ -20,6 +19,19 @@ interface PermissionEntry {
   level: 'read' | 'write' | 'manage';
 }
 
+type MyStay = { _id: string; from: string; to: string; unit: string; type: string; icon: string; area: { _id: string; name: string } | null; movedInAt: string | null; movedOutAt: string | null };
+
+/** Local YYYY-MM-DD (attendance and stay days are stored per local day). */
+const localDayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * My Profile (redesign 2026-12-06): a header card with the person and four
+ * facts (Reported, Today, Stay, Staff band), Details / Joining / Access on the
+ * left, Meal QR / Stay / Notifications / Privacy / Attendance on the right.
+ * Editing (name, phone, gender, food) is in the Edit Profile slide panel;
+ * the password in the Change Password panel.
+ */
 @Component({
   selector: 'app-profile',
   templateUrl: './profile.component.html',
@@ -27,9 +39,7 @@ interface PermissionEntry {
 })
 export class ProfileComponent implements OnInit, OnDestroy {
 
-  profileForm!: FormGroup;
   private userSub!: Subscription;
-  isEditMode = false;
   loggedInUser: any;
   loggedInRole: string = '';
   profileData: any;
@@ -39,17 +49,21 @@ export class ProfileComponent implements OnInit, OnDestroy {
   permissionEntries: PermissionEntry[] = [];
   readonly superuserRoles = ['DEV', 'DIR'];
 
-  savingFood = false;
-  savingGender = false;
-  savingPhone = false;
   savingLocation = false;
-  /** What is typed in the Phone box; null until the person types (the saved number shows). */
-  phoneDraft: string | null = null;
-  readonly genders = ['Male', 'Female', 'Prefer not to say'];
-  myStays: { _id: string; from: string; to: string; unit: string; type: string; icon: string; area: { _id: string; name: string } | null; movedInAt: string | null; movedOutAt: string | null }[] = [];
+  myStays: MyStay[] = [];
   private eventSub?: Subscription;
+  eventId: string | null = null;
   mealQr = '';
   mealQrBusy = false;
+  /** Staff wrist band for the event picked in the sidebar (null = not loaded / no event). */
+  band: { linked: boolean; linkedAt: string | null } | null = null;
+
+  /** Slide panels. */
+  editOpen = false;
+  passwordOpen = false;
+  /** What the Edit panel starts from (rebuilt only when the profile changes). */
+  editValues: ProfileEditValues | null = null;
+  isOffline = false;
 
   // PWA Phase 3 (P3-2): details, meal QR, stays and attendance are saved per
   // user; the saved copy shows first, then the live one.
@@ -67,7 +81,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   constructor(
-    private fb: FormBuilder,
     private profileService: ProfileService,
     private authService: AuthService,
     private notificationService: NotificationService,
@@ -80,32 +93,60 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.profileForm = this.fb.group({
-      name: ['', Validators.required],
-      phone: ['', [Validators.pattern(/^[0-9]{10}$/)]],
-      email: ['', [Validators.required, Validators.email]],
-      role: ['']
-    });
-    this.profileForm.disable();
-
     this.userSub = this.authService.user.subscribe(user => {
+      const first = !this.loggedInUser?._id;
       this.loggedInUser = user;
       this.loggedInRole = user?.role || '';
-      if (user?._id) {
+      if (user?._id && first) {
         this.loadProfile();
         this.loadMealQr();
-        if (!this.eventSub) this.eventSub = this.eventService.activeEvent.subscribe(ev => this.loadMyStay(ev?._id));
+        if (!this.eventSub) this.eventSub = this.eventService.activeEvent.subscribe(ev => this.loadForEvent(ev?._id));
         this.loadAttendanceHistory();
       }
     });
     // Back online after showing a saved copy: load the live details.
     this.connSub = this.connection.state$.pipe(distinctUntilChanged()).subscribe(state => {
+      this.isOffline = state === 'offline';
       if (state === 'offline') { if (this.profileData) this.asof = 'offline'; return; }
       if ((this.asof === 'offline' || this.offlineNoCopy) && this.loggedInUser?._id) {
         this.loadProfile(); this.loadMealQr(); this.loadAttendanceHistory();
-        this.loadMyStay(this.eventService.activeEvent.value?._id);
+        this.loadForEvent(this.eventService.activeEvent.value?._id);
       }
     });
+  }
+
+  // ── Loading ──────────────────────────────────────────────
+
+  loadProfile() {
+    this.cache.cachedGet('profile:details', this.profileService.getProfileDetails(this.loggedInUser._id), { copyFirst: true }).subscribe({
+      next: (c) => {
+        this.asof = asOfMode(c, this.connection.state === 'offline');
+        this.asOfTime = c.asOf;
+        this.offlineNoCopy = false;
+        this.setProfile(c.data);
+      },
+      error: (err) => {
+        if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
+        console.error(err);
+      }
+    });
+  }
+
+  private setProfile(user: any) {
+    this.profileData = user;
+    this.editValues = {
+      name: user.name || '',
+      phone: user.phone || '',
+      gender: user.gender || null,
+      foodPreference: user.foodPreference === 'non-veg' ? 'non-veg' : 'veg',
+    };
+    this.memberDepartments = (user.departments || []).map((da: any) => da.department?.name || da.department);
+    const map = this.authService.getEffectivePermissionMap(user);
+    this.permissionEntries = Object.entries(map).map(([moduleKey, level]) => ({
+      moduleKey,
+      displayName: moduleKey.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+      level
+    }));
   }
 
   loadAttendanceHistory() {
@@ -120,32 +161,72 @@ export class ProfileComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Hospitality: Veg / Non-veg for the kitchen count (missing = Veg). */
-  get foodPreference(): 'veg' | 'non-veg' {
-    return this.profileData?.foodPreference === 'non-veg' ? 'non-veg' : 'veg';
-  }
-
-  setFood(pref: 'veg' | 'non-veg') {
-    if (pref === this.foodPreference || this.savingFood) return;
-    this.savingFood = true;
-    this.profileService.setFoodPreference(pref).subscribe({
-      next: () => {
-        this.profileData = { ...this.profileData, foodPreference: pref };
-        this.savingFood = false;
-        this.notificationService.openSucessSnackBar(pref === 'veg' ? 'You are down as Veg' : 'You are down as Non-veg');
-      },
-      error: () => {
-        this.savingFood = false;
-        this.notificationService.openErrorSnackBar('Could not save your food preference');
-      }
-    });
-  }
-
   /** Hospitality H2: shown at the Serving desk. */
   loadMealQr() {
     // Saved too: the QR can still be shown at the Serving desk with no signal.
     this.cache.cachedGet('profile:meal-qr', this.profileService.getMealQr(), { copyFirst: true })
       .subscribe({ next: c => this.mealQr = c.data.image, error: () => { if (!this.mealQr) this.mealQr = ''; } });
+  }
+
+  /** Stays (H6) and staff band for the event picked in the sidebar. */
+  private loadForEvent(eventId: string | undefined) {
+    this.eventId = eventId || null;
+    this.myStays = [];
+    this.band = null;
+    if (!eventId) return;
+    this.cache.cachedGet('profile:stay:' + eventId, this.profileService.getMyStay(eventId), { copyFirst: true })
+      .subscribe({ next: c => this.myStays = c.data.stays, error: () => this.myStays = [] });
+    this.cache.cachedGet('profile:band:' + eventId, this.profileService.getMyBand(eventId), { copyFirst: true })
+      .subscribe({ next: c => this.band = c.data, error: () => this.band = null });
+  }
+
+  // ── Facts ────────────────────────────────────────────────
+
+  get roleLabel(): string {
+    return (this.profileData?.role as any)?.name || this.loggedInRole || '';
+  }
+
+  get homeDepartment(): string {
+    return this.memberDepartments[0] || '';
+  }
+
+  get foodLabel(): string {
+    return this.profileData?.foodPreference === 'non-veg' ? 'Non-veg' : 'Veg';
+  }
+
+  /** Expected Join Time: older values are a date at midnight UTC (date only). */
+  get expectedDateOnly(): boolean {
+    const d = this.profileData?.dateOfJoining;
+    return !!d && /T00:00:00(\.000)?Z$/.test(String(d));
+  }
+
+  /** Today's attendance record, if any slot is marked. */
+  get todayRecord(): MyAttendanceRecord | null {
+    const key = localDayKey(new Date());
+    return this.attendanceHistory.find(r => String(r.date).slice(0, 10) === key) || null;
+  }
+
+  get todaySlots(): string {
+    const r = this.todayRecord;
+    if (!r) return '';
+    return [r.morning && 'Morning', r.afternoon && 'Afternoon', r.night && 'Night'].filter(Boolean).join(' · ');
+  }
+
+  /** The stay that covers today, else the next one. */
+  get currentStay(): MyStay | null {
+    const key = localDayKey(new Date());
+    return this.myStays.find(s => s.from <= key && key < s.to && !s.movedOutAt)
+      || this.myStays.find(s => s.from > key) || null;
+  }
+
+  stayDate(d: string) { return new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+  trackStay(_: number, s: { _id: string }) { return s._id; }
+  trackPerm(_: number, p: PermissionEntry) { return p.moduleKey; }
+
+  // ── Edit ─────────────────────────────────────────────────
+
+  onSaved(changes: Partial<ProfileEditValues>) {
+    this.setProfile({ ...this.profileData, ...changes });
   }
 
   newMealQr() {
@@ -173,108 +254,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     });
   }
 
-  get phoneText(): string { return this.phoneDraft ?? this.profileData?.phone ?? ''; }
-  get phoneChanged(): boolean { return this.phoneDraft !== null && this.phoneDraft.trim() !== (this.profileData?.phone || ''); }
-  get phoneValid(): boolean { const p = this.phoneText.trim(); return !p || PHONE_PATTERN.test(p); }
-
-  savePhone() {
-    if (!this.phoneChanged || !this.phoneValid || this.savingPhone) return;
-    this.savingPhone = true;
-    this.profileService.setPhone(this.phoneText.trim()).subscribe({
-      next: res => { this.profileData = { ...this.profileData, phone: res.phone }; this.phoneDraft = null; this.savingPhone = false; this.notificationService.openSucessSnackBar('Saved'); },
-      error: () => { this.savingPhone = false; this.notificationService.openErrorSnackBar('Could not save your phone number'); }
-    });
-  }
-
-  setGender(g: string) {
-    if (g === this.profileData?.gender || this.savingGender) return;
-    this.savingGender = true;
-    this.profileService.setGender(g).subscribe({
-      next: () => { this.profileData = { ...this.profileData, gender: g }; this.savingGender = false; this.notificationService.openSucessSnackBar('Saved'); },
-      error: () => { this.savingGender = false; this.notificationService.openErrorSnackBar('Could not save your gender'); }
-    });
-  }
-
-  /** Hospitality H6: where you sleep at the event picked in the sidebar. */
-  private loadMyStay(eventId: string | undefined) {
-    this.myStays = [];
-    if (!eventId) return;
-    this.cache.cachedGet('profile:stay:' + eventId, this.profileService.getMyStay(eventId), { copyFirst: true })
-      .subscribe({ next: c => this.myStays = c.data.stays, error: () => this.myStays = [] });
-  }
-  stayDate(d: string) { return new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
-  trackStay(_: number, s: { _id: string }) { return s._id; }
-
-  loadProfile() {
-    this.cache.cachedGet('profile:details', this.profileService.getProfileDetails(this.loggedInUser._id), { copyFirst: true }).subscribe({
-      next: (c) => {
-        const user = c.data;
-        this.asof = asOfMode(c, this.connection.state === 'offline');
-        this.asOfTime = c.asOf;
-        this.offlineNoCopy = false;
-        this.profileData = user;
-        this.profileForm.patchValue({
-          name: user.name,
-          phone: (user as any).phone || '',
-          email: user.email,
-          role: (user.role as any)?.name || user.role
-        });
-        this.buildMemberDepartments(user);
-        this.buildPermissionEntries(user);
-      },
-      error: (err) => {
-        if (isOfflineNoCopy(err)) { this.offlineNoCopy = true; return; }
-        console.error(err);
-      }
-    });
-  }
-
-  private buildMemberDepartments(user: any) {
-    this.memberDepartments = (user.departments || []).map((da: any) => da.department?.name || da.department);
-  }
-
-  private buildPermissionEntries(user: any) {
-    const map = this.authService.getEffectivePermissionMap(user);
-    this.permissionEntries = Object.entries(map).map(([moduleKey, level]) => ({
-      moduleKey,
-      displayName: moduleKey.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-      level
-    }));
-  }
-
-  toggleEdit() {
-    this.isEditMode = !this.isEditMode;
-    if (this.isEditMode) {
-      this.profileForm.enable();
-      this.profileForm.get('role')?.disable();
-    } else {
-      this.profileForm.disable();
-      this.loadProfile();
-    }
-  }
-
-  saveProfile() {
-    if (this.profileForm.invalid) {
-      this.profileForm.markAllAsTouched();
-      return;
-    }
-
-    const payload = this.profileForm.getRawValue();
-
-    lastValueFrom(this.profileService.updateProfile(this.loggedInUser._id, {
-      name: payload.name,
-      email: payload.email,
-      roleName: payload.role
-    })).then(() => {
-      this.notificationService.openSucessSnackBar('Profile saved successfully');
-      this.isEditMode = false;
-      this.profileForm.disable();
-      this.loadProfile();
-    }).catch(err => {
-      console.error(err);
-      this.notificationService.openErrorSnackBar('Error saving profile');
-    });
-  }
+  // ── Photo ────────────────────────────────────────────────
 
   get hasPhoto(): boolean {
     return !!this.loggedInUser?._id
