@@ -1,11 +1,14 @@
 import { Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
-import { AdminService, DeptDetail } from '../../admin.service';
+import { AdminService, DeptDetail, DeptMember } from '../../admin.service';
 import { NotificationService } from '../../../core/notification.service';
 import { AuthService } from '../../../core/auth.service';
 import { ACCESS_KEYS, AccessKey, DEFAULT_ACCESS_KEY, accessKey, isAccessKey } from '../../../core/access-keys';
 import { VolunteersService } from '../../../volunteers/volunteers.service';
 import { NeedInfo } from '../../../volunteers/volunteers.model';
+
+/** Rows shown in a long people list before "Show all". */
+const PEOPLE_CAP = 8;
 
 interface UserChip { _id: string; name: string; avatarVersion?: number; departments?: any[]; }
 
@@ -30,6 +33,74 @@ export class DepartmentDetailComponent implements OnChanges {
   @Output() closed = new EventEmitter<void>();
   /** Emitted after a create / save, so the list can refresh. */
   @Output() changed = new EventEmitter<string>();
+  /** Delete in the panel footer: the page opens its delete dialog. */
+  @Output() deleteRequested = new EventEmitter<void>();
+
+  // ── Panel view (2026-12-06): numbers, people rows, search ──
+  memberSearch = '';
+  /** Long lists show this many rows until "Show all" is pressed. */
+  readonly peopleCap = PEOPLE_CAP;
+  showAllTls = false;
+  showAllVols = false;
+
+  /** Team Leads in the view / edit list (first rows only until "Show all"). */
+  get shownTls(): DeptMember[] {
+    const list = this.mode === 'view' ? (this.detail?.tls || []) : this.editedTls;
+    return this.showAllTls ? list : list.slice(0, PEOPLE_CAP);
+  }
+
+  /** Volunteer rows: every match while searching, else the first rows until "Show all". */
+  get shownVolunteerRows(): DeptMember[] {
+    const list = this.shownVolunteers;
+    return this.showAllVols || this.memberSearch.trim() ? list : list.slice(0, PEOPLE_CAP);
+  }
+
+  get memberCount(): number {
+    return (this.detail?.tls.length || 0) + (this.detail?.volunteers.length || 0);
+  }
+
+  get reportedCount(): number {
+    const d = this.detail;
+    if (!d) return 0;
+    return [...d.tls, ...d.volunteers].filter(p => !!p.reportedAt).length;
+  }
+
+  /** People marked today under this department, per slot. */
+  get markedToday(): { morning: number; afternoon: number; night: number } {
+    const out = { morning: 0, afternoon: 0, night: 0 };
+    const d = this.detail;
+    if (!d) return out;
+    [...d.tls, ...d.volunteers].forEach(p => (p.markedToday || []).forEach(s => {
+      if (s === 'morning' || s === 'afternoon' || s === 'night') out[s]++;
+    }));
+    return out;
+  }
+
+  /** Volunteers matching the search box (same objects, so rows keep their identity). */
+  get shownVolunteers(): DeptMember[] {
+    const vols = this.detail?.volunteers || [];
+    const s = this.memberSearch.trim().toLowerCase();
+    return s ? vols.filter(v => v.name.toLowerCase().includes(s)) : vols;
+  }
+
+  /** Edit / Create: the key whose access card shows (picked in Create, fixed in Edit). */
+  get editKey(): AccessKey | undefined {
+    return this.mode === 'create' ? accessKey(this.editForm.get('key')?.value) : this.viewKey;
+  }
+
+  /** A Team Lead added in this edit, not saved yet. */
+  isNewTl(id: string): boolean {
+    return this.mode === 'edit' && !!this.detail && !this.detail.tls.some(t => t._id === id);
+  }
+
+  marksLabel(p: DeptMember): string {
+    const slots = p.markedToday || [];
+    return slots.length ? 'Marked today: ' + slots.join(', ') : 'Not marked today';
+  }
+
+  trackPerson(_: number, p: { _id: string }): string {
+    return p._id;
+  }
 
   mode: DeptPanelMode = 'create';
   detail: DeptDetail | null = null;
@@ -114,6 +185,9 @@ export class DepartmentDetailComponent implements OnChanges {
   /** Start over for the current deptId: view an existing department, or a blank Create form. */
   reset() {
     this.clearSearch();
+    this.memberSearch = '';
+    this.showAllTls = false;
+    this.showAllVols = false;
     this.saving = false;
     this.savedNeeded = 0;
     if (this.deptId) {

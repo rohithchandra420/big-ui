@@ -36,11 +36,12 @@
         <div class="meta-row">
           <span class="meta-label">TL</span>
           <span class="meta-value">
-            <span class="tl-list" *ngIf="dept.tls.length; else noTl">
-              <span class="tl-item" *ngFor="let t of dept.tls" [title]="t.name">
-                <app-user-avatar [userId]="t._id" [name]="t.name" [version]="t.avatarVersion" [size]="18"></app-user-avatar>
-                {{ t.name }}
+            <!-- Many TLs stay on one line: up to 3 photos + names, then "+N more" (all in the panel) -->
+            <span class="tl-sum" *ngIf="dept.tls.length; else noTl" [title]="tlNames(dept)">
+              <span class="tl-stack">
+                <app-user-avatar *ngFor="let t of dept.tls | slice:0:3; trackBy: trackTl" [userId]="t._id" [name]="t.name" [version]="t.avatarVersion" [size]="20"></app-user-avatar>
               </span>
+              <span class="tl-names">{{ tlShort(dept) }}</span>
             </span>
             <ng-template #noTl>—</ng-template>
           </span>
@@ -75,5 +76,5 @@
 <div class="panel" [class.open]="panelOpen" role="dialog" aria-label="Department" [attr.aria-hidden]="!panelOpen">
   <app-department-detail *ngIf="panelOpen" [deptId]="panelDeptId"
     [eventId]="staffEvent?._id || ''" [eventName]="staffEvent?.name || ''"
-    (closed)="closePanel()" (changed)="onDeptChanged($event)"></app-department-detail>
+    (closed)="closePanel()" (changed)="onDeptChanged($event)" (deleteRequested)="deleteFromPanel()"></app-department-detail>
 </div>

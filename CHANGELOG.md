@@ -15,6 +15,31 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.95.0] - 2026-12-06
+
+### Changed
+- Admin › Departments panel shows much more:
+  - Four numbers at the top: Team Leads, Volunteers against the number needed, how many have Reported, and attendance marked today per slot.
+  - Team Leads and Volunteers are rows with photo, role, Reported date and today's marks, with a search box when there are more than 10 volunteers.
+  - New **Extra access** list: people from other departments with access through this department's key.
+  - New **Linked** list: open tasks, Venue Map pins and areas, and a link to Volunteers.
+  - When the department was created and last changed.
+  - **Delete** is now also in the panel.
+  - Department cards keep many Team Leads on one line (up to 3 photos, two names, "+N more"); a long description wraps instead of running off the card. In the panel, long Team Lead and Volunteer lists show 8 rows with **Show all**.
+  - **Assign volunteers** link explains that volunteers are added, moved and freed on the Volunteers page.
+  - The Edit / Create panel has the same look: Details, Access (a card with what the key opens and that it is fixed), Volunteers needed, Team Leads as rows with a Remove button (new ones marked "Added — saved with Save").
+- Admin › Events › event page redesigned:
+  - Header card with four tiles: when (with "In 5 days" / "Day 2 of 4" / "Ended"), bookings by kind, admitted with a percentage, staff on the list.
+  - Each pass type shows sold, admitted, bands, units and allocated, with cancelled passes shown apart.
+  - Pass types can be filtered by kind (All / Festival Pass / Stay Pass / Add-on, with counts) and searched by name, code or sales system code (shown when there are more than 3).
+  - Pass type rows: the name on its own line, its chips in a row under it, actions on the right (under the rest on narrow screens).
+  - A **Setup checklist** with a link to each setup page (it picks the event first).
+  - Who created the event and when.
+  - A Danger zone card for Delete.
+- **Edit event** now opens in a slide panel (a side panel on desktop, a bottom sheet on phones) instead of replacing the page.
+
+---
+
 ## [1.94.0] - 2026-12-06
 
 ### Added
