@@ -246,7 +246,7 @@ export class AccommodationInventoryComponent implements OnInit, OnDestroy {
 
   /** Phone toolbar sort picker: the table's columns (stored list). */
   readonly sortOptions: SortOption[] = [
-    { key: 'no', label: 'Accom No' }, { key: 'type', label: 'Type' }, { key: 'capacity', label: 'Capacity' },
+    { key: 'no', label: 'Accom No' }, { key: 'type', label: 'Type' }, { key: 'capacity', label: 'Beds' },
     { key: 'occupants', label: 'Occupants' }, { key: 'gender', label: 'Gender' }
   ];
 

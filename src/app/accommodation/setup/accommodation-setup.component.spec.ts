@@ -3,6 +3,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 
+import { SlidePanelComponent } from '../../shared/slide-panel/slide-panel.component';
 import { AccommodationSetupComponent, suggestPassTypeCode, summarizeTentTypes, commonCapacity, demandTotals } from './accommodation-setup.component';
 import { AccomodationService } from '../../accomodation/accomodation.service';
 import { EventService } from '../../core/event.service';
@@ -216,7 +217,7 @@ describe('AccommodationSetupComponent', () => {
     notificationSpy = jasmine.createSpyObj('NotificationService', ['openSucessSnackBar', 'openErrorSnackBar']);
 
     await TestBed.configureTestingModule({
-      declarations: [AccommodationSetupComponent, AppSelectComponent, AppOptionComponent],
+      declarations: [AccommodationSetupComponent, AppSelectComponent, AppOptionComponent, SlidePanelComponent],
       imports: [ReactiveFormsModule],
       providers: [
         { provide: AccomodationService, useValue: accomodationServiceSpy },
@@ -239,11 +240,17 @@ describe('AccommodationSetupComponent', () => {
   });
 
   describe('by Tenting tier', () => {
-    it('Read: sees the page but no create form, and submit does nothing', () => {
+    it('Read: no Add units button; a card opens its details only, and submit does nothing', () => {
       authStub.currentUser = { role: 'VOL' };
       authStub.canWriteTenting.and.returnValue(false);
       fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('.setup-form')).toBeNull();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.acs-add')).toBeNull();
+      component.openFor('pt1');
+      fixture.detectChanges();
+      expect(el.querySelector('.acs-panel')).not.toBeNull();
+      expect(el.querySelector('.acs-new')).toBeNull();
+      expect(el.querySelector('app-select')).toBeNull();
       component.form.setValue({ passTypeId: 'pt1', capacity: 2, quantity: 1, code: '' });
       component.submit();
       expect(accomodationServiceSpy.createTents).not.toHaveBeenCalled();
@@ -252,7 +259,10 @@ describe('AccommodationSetupComponent', () => {
     it('Write (not DEV/DIR/ADMIN): creates units, but can\'t add a missing pass type code', () => {
       authStub.currentUser = { role: 'VOL' };
       fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('.setup-form')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.acs-add')).not.toBeNull();
+      component.openFor('pt2');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.acs-new')).not.toBeNull();
       expect(component.canSetCode).toBeFalse();
       component.form.setValue({ passTypeId: 'pt2', capacity: 2, quantity: 1, code: 'SO' });
       fixture.detectChanges();
@@ -260,6 +270,54 @@ describe('AccommodationSetupComponent', () => {
       component.submit();
       expect(eventServiceStub.updatePassType).not.toHaveBeenCalled();
       expect(accomodationServiceSpy.createTents).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Add units panel (2026-12-06)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+
+    it('the header button opens an empty panel that asks for a type first', () => {
+      (el().querySelector('.acs-add') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.panelOpen).toBeTrue();
+      expect(component.form.value.passTypeId).toBe('');
+      expect(el().querySelector('.acs-pick')?.textContent).toContain('Pick a Stay Pass type');
+      expect(el().querySelector('.acs-new')).toBeNull();
+    });
+
+    it('a card opens the panel with only its type picked, and shows that type\'s numbers', () => {
+      (el().querySelector('.summary-card') as HTMLElement).click();
+      fixture.detectChanges();
+      expect(component.panelOpen).toBeTrue();
+      expect(component.form.getRawValue()).toEqual({ passTypeId: 'pt1', capacity: null, quantity: null, code: '' });
+      expect(component.selectedSummary?.passTypeId).toBe('pt1');
+      const panel = el().querySelector('.acs-panel')!;
+      expect(panel.textContent).toContain('About this type');
+      expect(panel.querySelectorAll('.summary-group').length).toBeGreaterThan(0);
+      expect(panel.querySelector('#acs-beds')).not.toBeNull();
+    });
+
+    it('a code-less type opened from its card gets the code suggestion', () => {
+      component.openFor('pt2');
+      expect(component.form.value.code).toBe('SO');
+    });
+
+    it('stays open after a create and lists the new units', () => {
+      accomodationServiceSpy.createTents.and.returnValue(of([{ _id: 't1', tent_no: 'SH1' }, { _id: 't2', tent_no: 'SH2' }] as any));
+      component.openFor('pt1');
+      component.form.patchValue({ capacity: 2, quantity: 2 });
+      component.submit();
+      fixture.detectChanges();
+      expect(component.panelOpen).toBeTrue();
+      expect(el().querySelector('.created-summary')?.textContent).toContain('SH1');
+    });
+
+    it('says Beds, not Capacity', () => {
+      component.openFor('pt1');
+      fixture.detectChanges();
+      expect(el().textContent).toContain('Beds per unit');
+      expect(el().textContent).toContain('Beds vacant/total');
+      expect(el().textContent).not.toContain('Capacity');
     });
   });
 
@@ -398,7 +456,7 @@ describe('AccommodationSetupComponent', () => {
       expect(component.totals).toEqual({ passCount: 3, bedsNeeded: 5, bedsSetUp: 2, bedsShort: 3 });
       expect(el.querySelector('.acs-total')?.classList).toContain('acs-short');
       expect(el.querySelector('.acs-total-main')?.textContent).toContain('3 beds still to set up');
-      expect(el.querySelector('.acs-todo')?.textContent).toContain('about 2 units of 2');
+      expect(el.querySelector('.acs-todo')?.textContent).toContain('about 2 units of 2 beds');
     });
 
     it('says enough when every Stay Pass has a bed set up', () => {

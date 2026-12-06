@@ -33,6 +33,30 @@
       <p class="dept-desc" *ngIf="detail.description">{{ detail.description }}</p>
       <p class="dept-desc muted" *ngIf="!detail.description">No description</p>
 
+      <!-- Numbers at a glance (2026-12-06) -->
+      <div class="dd-tiles">
+        <div class="dd-tile">
+          <mat-icon class="ms-fill">supervisor_account</mat-icon>
+          <div><small>Team Leads</small><b>{{ detail.tls.length }}</b></div>
+        </div>
+        <div class="dd-tile" [class.warn]="viewNeed && viewNeed.needed && viewNeed.have < viewNeed.needed">
+          <mat-icon class="ms-fill">group</mat-icon>
+          <div><small>Volunteers</small>
+            <b>{{ detail.volunteers.length }}<ng-container *ngIf="viewNeed?.needed"> / {{ viewNeed!.needed }}</ng-container></b>
+            <span class="dd-tile-sub" *ngIf="viewNeed?.needed && viewNeed!.have < viewNeed!.needed">{{ viewNeed!.needed - viewNeed!.have }} short</span>
+          </div>
+        </div>
+        <div class="dd-tile">
+          <mat-icon class="ms-fill">how_to_reg</mat-icon>
+          <div><small>Reported</small><b>{{ reportedCount }} of {{ memberCount }}</b></div>
+        </div>
+        <div class="dd-tile">
+          <mat-icon class="ms-fill">event_available</mat-icon>
+          <div><small>Marked today</small><b>M {{ markedToday.morning }} · A {{ markedToday.afternoon }} · N {{ markedToday.night }}</b></div>
+        </div>
+      </div>
+
+      <h3 class="dd-h">About</h3>
       <!-- B-001: every department detail — access, shared key, volunteers needed -->
       <dl class="dd-facts">
         <div class="dd-fact" *ngIf="viewKey as k">
@@ -52,43 +76,106 @@
           </dd>
           <ng-template #needLoading><dd class="dd-about">Loading…</dd></ng-template>
         </div>
+        <div class="dd-fact" *ngIf="detail.createdAt">
+          <dt><mat-icon>history</mat-icon>Record</dt>
+          <dd>Created {{ detail.createdAt | date: 'd MMM y' }}<span class="dd-about" *ngIf="detail.updatedAt">Last changed {{ detail.updatedAt | date: 'd MMM y, h:mm a' }}</span></dd>
+        </div>
       </dl>
 
+      <!-- People: rows with role, Reported and today's marks -->
       <section class="section">
-        <h3 class="section-title">
-          <mat-icon class="section-icon teal">supervisor_account</mat-icon>
-          Team Leaders <span class="count">{{ detail.tls.length }}</span>
-        </h3>
-        <div class="chip-row" *ngIf="detail.tls.length > 0; else noTls">
-          <span class="chip chip-tl" *ngFor="let t of detail.tls">
-            <app-user-avatar [userId]="t._id" [name]="t.name" [version]="t.avatarVersion" [size]="18"></app-user-avatar>
-            {{ t.name }}
-          </span>
-        </div>
+        <h3 class="dd-h">Team Leads <span class="count">{{ detail.tls.length }}</span></h3>
+        <ul class="dd-people" *ngIf="detail.tls.length > 0; else noTls">
+          <ng-container *ngTemplateOutlet="personRows; context: { $implicit: shownTls }"></ng-container>
+        </ul>
+        <button type="button" class="dd-more" *ngIf="detail.tls.length > peopleCap" (click)="showAllTls = !showAllTls">
+          <mat-icon>{{ showAllTls ? 'expand_less' : 'expand_more' }}</mat-icon>{{ showAllTls ? 'Show fewer' : 'Show all ' + detail.tls.length }}
+        </button>
         <ng-template #noTls><p class="empty-text">No team leaders assigned</p></ng-template>
       </section>
 
       <section class="section">
-        <h3 class="section-title">
-          <mat-icon class="section-icon pink">group</mat-icon>
-          Volunteers <span class="count">{{ detail.volunteers.length }}</span>
-        </h3>
-        <div class="chip-row" *ngIf="detail.volunteers.length > 0; else noVols">
-          <span class="chip chip-vol" *ngFor="let v of detail.volunteers">
-            <app-user-avatar [userId]="v._id" [name]="v.name" [version]="v.avatarVersion" [size]="18"></app-user-avatar>
-            {{ v.name }}
-          </span>
+        <div class="dd-h-row">
+          <h3 class="dd-h">Volunteers <span class="count">{{ detail.volunteers.length }}</span></h3>
+          <label class="search-field dd-search" *ngIf="detail.volunteers.length > 10">
+            <mat-icon>search</mat-icon>
+            <input type="search" [(ngModel)]="memberSearch" placeholder="Search" aria-label="Search volunteers">
+          </label>
         </div>
-        <ng-template #noVols><p class="empty-text">No volunteers assigned</p></ng-template>
+        <ul class="dd-people" *ngIf="shownVolunteers.length > 0">
+          <ng-container *ngTemplateOutlet="personRows; context: { $implicit: shownVolunteerRows }"></ng-container>
+        </ul>
+        <button type="button" class="dd-more" *ngIf="!memberSearch.trim() && detail.volunteers.length > peopleCap" (click)="showAllVols = !showAllVols">
+          <mat-icon>{{ showAllVols ? 'expand_less' : 'expand_more' }}</mat-icon>{{ showAllVols ? 'Show fewer' : 'Show all ' + detail.volunteers.length }}
+        </button>
+        <p class="empty-text" *ngIf="detail.volunteers.length === 0">No volunteers assigned</p>
+        <p class="empty-text" *ngIf="detail.volunteers.length > 0 && shownVolunteers.length === 0">No volunteer matches “{{ memberSearch }}”.</p>
       </section>
       <p class="empty-text" *ngIf="detail.notOnEvent">
         {{ detail.notOnEvent }} more {{ detail.notOnEvent === 1 ? 'member is' : 'members are' }} in this department but not on {{ eventName || 'this event' }}'s staff list.
       </p>
+
+      <ng-template #personRows let-people>
+        <li class="dd-person" *ngFor="let p of people; trackBy: trackPerson">
+          <app-user-avatar [userId]="p._id" [name]="p.name" [version]="p.avatarVersion" [size]="30"></app-user-avatar>
+          <div class="dd-person-main">
+            <span class="dd-person-name">{{ p.name }}</span>
+            <span class="dd-person-sub">
+              <span class="dd-role" *ngIf="p.role">{{ p.role }}</span>
+              <span [class.dd-ok]="p.reportedAt">{{ p.reportedAt ? 'Reported ' + (p.reportedAt | date: 'd MMM') : 'Not reported yet' }}</span>
+            </span>
+          </div>
+          <span class="dd-dots" [attr.aria-label]="marksLabel(p)" [attr.title]="marksLabel(p)">
+            <i [class.on]="p.markedToday?.includes('morning')"></i><i [class.on]="p.markedToday?.includes('afternoon')"></i><i [class.on]="p.markedToday?.includes('night')"></i>
+          </span>
+        </li>
+      </ng-template>
+
+      <!-- Extra access: grants on this key held by people from other departments -->
+      <section class="section" *ngIf="detail.grants?.length">
+        <h3 class="dd-h">Extra access <span class="count">{{ detail.grants!.length }}</span></h3>
+        <p class="dd-note">People from other departments with a grant on this department's key{{ eventName ? ' (on ' + eventName + '’s staff list)' : '' }}.</p>
+        <ul class="dd-people">
+          <li class="dd-person" *ngFor="let g of detail.grants; trackBy: trackPerson">
+            <app-user-avatar [userId]="g._id" [name]="g.name" [version]="g.avatarVersion" [size]="30"></app-user-avatar>
+            <div class="dd-person-main">
+              <span class="dd-person-name">{{ g.name }}</span>
+              <span class="dd-person-sub"><span class="dd-role" *ngIf="g.role">{{ g.role }}</span>{{ g.home || 'No department' }}</span>
+            </div>
+            <span class="dd-tier" [ngClass]="'lv-' + g.tier">{{ g.tier }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Linked work -->
+      <section class="section">
+        <h3 class="dd-h">Linked</h3>
+        <div class="dd-links">
+          <a class="dd-link" routerLink="/helpdesk">
+            <mat-icon class="ms-fill">assignment</mat-icon>
+            <span><b>{{ detail.openTasks || 0 }}</b> open {{ detail.openTasks === 1 ? 'task' : 'tasks' }}</span>
+            <mat-icon class="dd-go">chevron_right</mat-icon>
+          </a>
+          <a class="dd-link" routerLink="/venue-map" *ngIf="eventId">
+            <mat-icon class="ms-fill">map</mat-icon>
+            <span><b>{{ detail.mapItems?.pins || 0 }}</b> {{ detail.mapItems?.pins === 1 ? 'pin' : 'pins' }} · <b>{{ detail.mapItems?.areas || 0 }}</b> {{ detail.mapItems?.areas === 1 ? 'area' : 'areas' }}</span>
+            <mat-icon class="dd-go">chevron_right</mat-icon>
+          </a>
+          <a class="dd-link" routerLink="/volunteers">
+            <mat-icon class="ms-fill">diversity_3</mat-icon>
+            <span>Assign volunteers<small class="dd-link-sub">Volunteers are added, moved and freed on the Volunteers page</small></span>
+            <mat-icon class="dd-go">chevron_right</mat-icon>
+          </a>
+        </div>
+      </section>
     </ng-container>
   </div>
 
   <div class="panel-actions">
     <button class="btn-ghost" (click)="close()">Close</button>
+    <button class="btn-danger dd-delete" (click)="deleteRequested.emit()" [disabled]="!detail">
+      <mat-icon>delete</mat-icon> Delete
+    </button>
     <button class="btn-cta" (click)="enterEditMode()" [disabled]="!detail">
       <mat-icon>edit</mat-icon> Edit
     </button>
@@ -98,53 +185,68 @@
 <!-- ── Edit / Create ──────────────────────────────────────── -->
 <ng-container *ngIf="mode !== 'view'">
   <div class="panel-body">
-    <form [formGroup]="editForm" class="edit-form">
+    <form [formGroup]="editForm" class="edit-form dd-edit">
+      <h3 class="dd-h">Details</h3>
       <div class="field">
-        <label>Name *</label>
-        <input type="text" formControlName="name" placeholder="e.g. Finance" maxlength="40">
+        <label for="dd-name">Name *</label>
+        <input id="dd-name" type="text" formControlName="name" placeholder="e.g. Finance" maxlength="40">
         <app-field-error [control]="editForm.controls.name" label="Name"></app-field-error>
       </div>
 
+      <div class="field">
+        <label for="dd-desc">Description</label>
+        <textarea id="dd-desc" formControlName="description" rows="3" placeholder="What does this department handle?" maxlength="300"></textarea>
+        <span class="field-hint dd-counter">{{ (editForm.controls.description.value || '').length }} / 300</span>
+      </div>
+
+      <h3 class="dd-h">Access</h3>
       <div class="field" *ngIf="mode === 'create'">
         <label>Access key *</label>
-        <app-select formControlName="key">
+        <app-select formControlName="key" aria-label="Access key">
           <app-option *ngFor="let k of accessKeys; trackBy: trackKey" [value]="k.key">{{ k.label }}</app-option>
         </app-select>
-        <span class="field-hint key-about"><span class="key-tag">{{ editForm.get('key')?.value }}</span>{{ keyAbout }}</span>
-        <span class="field-hint">The key decides what this department's members can open. It can't be changed later; the name can.</span>
-        <span class="field-hint key-shared" *ngIf="sharedWith">
-          Shared with: {{ sharedWith }} — same access
-        </span>
+      </div>
+      <!-- What the key opens: the picked one (Create) or the fixed one (Edit) -->
+      <div class="dd-keycard" *ngIf="editKey as k">
+        <mat-icon class="ms-fill">key</mat-icon>
+        <div>
+          <b>{{ k.label }}</b> <code class="key">{{ k.key }}</code>
+          <span class="dd-about">{{ k.about }}</span>
+          <span class="dd-about dd-keyfix">{{ mode === 'create' ? 'The key can’t be changed later; the name can.' : 'The key is fixed. Rename the department freely.' }}</span>
+          <span class="dd-about" *ngIf="sharedWith || (mode === 'edit' && viewSharedWith)">Shared with: {{ sharedWith || viewSharedWith }} — same access</span>
+        </div>
       </div>
 
-      <div class="field">
-        <label>Description</label>
-        <textarea formControlName="description" rows="3" placeholder="What does this department handle?" maxlength="300"></textarea>
-        <span class="field-hint">{{ (editForm.controls.description.value || '').length }} / 300</span>
-      </div>
-
-      <div class="field need-field" *ngIf="showNeeded">
-        <label for="dd-needed">Volunteers needed for {{ eventName || 'this event' }}</label>
-        <input id="dd-needed" type="number" min="0" max="1000" step="1" inputmode="numeric" formControlName="needed" placeholder="No number">
-        <span class="field-error" *ngIf="neededInvalid">A whole number from 0 to 1000.</span>
-        <span class="field-hint">Optional. The Volunteers page shows it next to how many the department has. Its Team Lead can change it in My Department.</span>
-      </div>
+      <ng-container *ngIf="showNeeded">
+        <h3 class="dd-h">Volunteers needed</h3>
+        <div class="field need-field">
+          <label for="dd-needed">For {{ eventName || 'this event' }}</label>
+          <input id="dd-needed" type="number" min="0" max="1000" step="1" inputmode="numeric" formControlName="needed" placeholder="No number">
+          <span class="field-error" *ngIf="neededInvalid">A whole number from 0 to 1000.</span>
+          <span class="field-hint">Optional. The Volunteers page shows it next to how many the department has. Its Team Lead can change it in My Department.</span>
+        </div>
+      </ng-container>
     </form>
 
-    <!-- TL Section -->
+    <!-- Team Leads: rows like the view, with Remove -->
     <section class="section">
-      <h3 class="section-title">
-        <mat-icon class="section-icon teal">supervisor_account</mat-icon>
-        Team Leaders <span class="count">{{ editedTls.length }}</span>
-      </h3>
+      <h3 class="dd-h">Team Leads <span class="count">{{ editedTls.length }}</span></h3>
       <p class="empty-text" *ngIf="editedTls.length === 0">No team leaders yet</p>
-      <div class="chip-row" *ngIf="editedTls.length > 0">
-        <span class="chip chip-tl removable" *ngFor="let t of editedTls">
-          <app-user-avatar [userId]="t._id" [name]="t.name" [version]="t.avatarVersion" [size]="18"></app-user-avatar>
-          {{ t.name }}
-          <button class="chip-remove" (click)="removeTl(t._id)" title="Remove">×</button>
-        </span>
-      </div>
+      <ul class="dd-people" *ngIf="editedTls.length > 0">
+        <li class="dd-person" *ngFor="let t of shownTls; trackBy: trackPerson">
+          <app-user-avatar [userId]="t._id" [name]="t.name" [version]="t.avatarVersion" [size]="30"></app-user-avatar>
+          <div class="dd-person-main">
+            <span class="dd-person-name">{{ t.name }}</span>
+            <span class="dd-person-sub" *ngIf="isNewTl(t._id)"><span class="dd-new">Added — saved with Save</span></span>
+          </div>
+          <button type="button" class="dd-remove" (click)="removeTl(t._id)" [attr.aria-label]="'Remove ' + t.name" title="Remove">
+            <mat-icon>person_remove</mat-icon>
+          </button>
+        </li>
+      </ul>
+      <button type="button" class="dd-more" *ngIf="editedTls.length > peopleCap" (click)="showAllTls = !showAllTls">
+        <mat-icon>{{ showAllTls ? 'expand_less' : 'expand_more' }}</mat-icon>{{ showAllTls ? 'Show fewer' : 'Show all ' + editedTls.length }}
+      </button>
       <label class="search-field add-member" matAutocompleteOrigin #tlOrigin="matAutocompleteOrigin">
         <mat-icon>person_add</mat-icon>
         <input type="text" [formControl]="tlSearchCtrl" [matAutocomplete]="tlAuto"
@@ -163,11 +265,12 @@
 
     <!-- Volunteers are assigned on the Volunteers page, not here -->
     <section class="section">
-      <h3 class="section-title">
-        <mat-icon class="section-icon pink">group</mat-icon>
-        Volunteers <span class="count" *ngIf="detail">{{ detail.volunteers.length }}</span>
-      </h3>
-      <p class="empty-text">Volunteers are assigned, moved and freed on the Volunteers page.</p>
+      <h3 class="dd-h">Volunteers <span class="count" *ngIf="detail">{{ detail.volunteers.length }}</span></h3>
+      <a class="dd-link" routerLink="/volunteers">
+        <mat-icon class="ms-fill">diversity_3</mat-icon>
+        <span>Assign volunteers<small class="dd-link-sub">Volunteers are added, moved and freed on the Volunteers page</small></span>
+        <mat-icon class="dd-go">chevron_right</mat-icon>
+      </a>
     </section>
   </div>
 

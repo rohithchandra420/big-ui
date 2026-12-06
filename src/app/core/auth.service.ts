@@ -412,6 +412,15 @@ export class AuthService {
         return throwError(() => new Error(errorMessage));
     }
 
+    /** My Profile: after renaming yourself, the sidebar and saved session show the new name. */
+    updateOwnName(name: string): void {
+        const u = this.user.value;
+        if (!u) return;
+        const next = Object.assign(Object.create(Object.getPrototypeOf(u)), u, { name }) as User;
+        this.user.next(next);
+        localStorage.setItem('userData', JSON.stringify(next));
+    }
+
     private handleAuthentication(id: string, name: string, email: string, bookingId: string, role: string, ticketId: string, departments: DepartmentAccess[] = [], permissions: string[] = []) {
         const user = new User(name, email, '', role, '', '', id, undefined, departments, permissions);
         this.user.next(user);

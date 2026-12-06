@@ -63,7 +63,7 @@
           <div class="pc-head">
             <div class="pc-title">
               <b>{{ tent.tent_no }}<span class="pc-sub-name"> · {{ passTypeName(tent) }}</span></b>
-              <span>Capacity {{ tent.capcity }} · {{ genderComposition(tent) === '—' ? 'empty' : genderComposition(tent) }}</span>
+              <span>{{ tent.capcity }} {{ tent.capcity === 1 ? 'bed' : 'beds' }} · {{ genderComposition(tent) === '—' ? 'empty' : genderComposition(tent) }}</span>
             </div>
             <div class="pc-id">
               <span class="badge" [ngClass]="cardTone(tent) === 'ok' ? 'bg' : cardTone(tent) === 'warn' ? 'ba' : 'bx'">{{ occupantCount(tent) }} / {{ tent.capcity }}</span>
@@ -102,7 +102,7 @@
               <input type="text" [id]="'iv-no-' + tent._id" formControlName="tent_no">
             </div>
             <div class="field">
-              <label [for]="'iv-cap-' + tent._id">Capacity</label>
+              <label [for]="'iv-cap-' + tent._id">Beds</label>
               <input type="number" [id]="'iv-cap-' + tent._id" formControlName="capcity" min="1" inputmode="numeric">
             </div>
             <div class="pc-actions">
@@ -123,7 +123,7 @@
         <tr>
           <th appSort="no" [sort]="sort">Accom No</th>
           <th appSort="type" [sort]="sort">Type</th>
-          <th appSort="capacity" [sort]="sort">Capacity</th>
+          <th appSort="capacity" [sort]="sort">Beds</th>
           <th appSort="occupants" [sort]="sort">Occupants</th>
           <th appSort="gender" [sort]="sort">Gender</th>
           <th *ngIf="canManage"></th>

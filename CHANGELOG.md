@@ -15,6 +15,68 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.96.0] - 2026-12-06
+
+### Changed
+- Accommodation › Setup:
+  - The create form moved into a slide panel (a side panel on desktop, a bottom sheet on phones), opened with **Add units** in the page header.
+  - Each Stay Pass type card can be clicked. It opens the panel with that type already picked (Beds per unit and Quantity stay empty) and shows the type's numbers: beds per pass, codes, and the same counts as the card. People who can only view see the details without the form.
+  - The panel stays open after a create and lists the new units.
+  - "about N units of M" now reads "about N units of M beds".
+- "Capacity" is now **Beds** across Accommodation: Setup ("Beds per unit", "Beds vacant/total"), Inventory (card line, edit field, table column and sort) and Fields ("n of m beds taken", "beds free").
+- Accommodation › Fields:
+  - **New field** sits in the page header and opens a slide panel, with a live size line ("10 × 10 = 100 squares").
+  - Field cards hover and focus like the other cards.
+  - Each field card shows a **mini map** of the field: its real shape, the tents coloured by how full they are (white empty, amber partly, green full) and the walkways in sand.
+- One field:
+  - Show on map, Field settings and Edit layout are pill buttons in the header.
+  - **Field settings** opens a slide panel with the field's counts, Name / Rows / Columns, the Camping zone link, and a Danger zone with Delete field.
+  - On phones and tablets a tent's details open in the standard slide panel (the Back button closes it) instead of the page's own sheet. On desktop the side column stays.
+- Phones: a single header button keeps its own size next to the page title; two or more still share one row.
+
+---
+
+## [1.95.0] - 2026-12-06
+
+### Changed
+- Admin › Departments panel shows much more:
+  - Four numbers at the top: Team Leads, Volunteers against the number needed, how many have Reported, and attendance marked today per slot.
+  - Team Leads and Volunteers are rows with photo, role, Reported date and today's marks, with a search box when there are more than 10 volunteers.
+  - New **Extra access** list: people from other departments with access through this department's key.
+  - New **Linked** list: open tasks, Venue Map pins and areas, and a link to Volunteers.
+  - When the department was created and last changed.
+  - **Delete** is now also in the panel.
+  - Department cards keep many Team Leads on one line (up to 3 photos, two names, "+N more"); a long description wraps instead of running off the card. In the panel, long Team Lead and Volunteer lists show 8 rows with **Show all**.
+  - **Assign volunteers** link explains that volunteers are added, moved and freed on the Volunteers page.
+  - The Edit / Create panel has the same look: Details, Access (a card with what the key opens and that it is fixed), Volunteers needed, Team Leads as rows with a Remove button (new ones marked "Added — saved with Save").
+- Admin › Events › event page redesigned:
+  - Header card with four tiles: when (with "In 5 days" / "Day 2 of 4" / "Ended"), bookings by kind, admitted with a percentage, staff on the list.
+  - Each pass type shows sold, admitted, bands, units and allocated, with cancelled passes shown apart.
+  - Pass types can be filtered by kind (All / Festival Pass / Stay Pass / Add-on, with counts) and searched by name, code or sales system code (shown when there are more than 3).
+  - Pass type rows: the name on its own line, its chips in a row under it, actions on the right (under the rest on narrow screens).
+  - A **Setup checklist** with a link to each setup page (it picks the event first).
+  - Who created the event and when.
+  - A Danger zone card for Delete.
+- **Edit event** now opens in a slide panel (a side panel on desktop, a bottom sheet on phones) instead of replacing the page.
+
+---
+
+## [1.94.0] - 2026-12-06
+
+### Added
+- My Profile: **Change password**. It opens a panel (a side panel on desktop, a bottom sheet on phones) with the current password, the new one and a confirm box, plus a show / hide eye. A checklist under the new password ticks each rule as it is met. The button is off with no connection. After the change, your other devices are signed out.
+
+### Changed
+- My Profile redesigned to match the other pages: full width, a header card with your photo, role, department and "Member since", and four facts (Reported, Attendance today, Stay, Staff band). Below it: Details, Joining (Expected and Reported time) and Access on the left; Meal QR, My stay, Notifications, Location sharing and Attendance on the right. One column on tablets and phones.
+- Photo picker (profile photos and every other photo upload): **Upload photo** and **Take photo** are now the app's own choice tiles with icons instead of emoji.
+- **Edit profile** and **Change password** sit in the page header. Edit opens a panel for your name, phone, gender and food. Your email is read-only there (an admin changes it).
+
+### Fixed
+- Volunteers could not save their own profile ("Error saving profile").
+- The phone number was shown twice on My Profile.
+
+---
+
 ## [1.93.0] - 2026-12-05
 
 ### Changed

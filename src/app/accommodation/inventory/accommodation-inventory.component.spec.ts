@@ -328,11 +328,11 @@ describe('AccommodationInventoryComponent', () => {
       // being tested here is the server's, not the form's.
       component.startEdit(mockTents[0]);
       component.editForm.setValue({ tent_no: 'SH1', capcity: 1 });
-      accomodationServiceSpy.updateTent.and.returnValue(throwError(() => ({ error: { message: "Capacity can't be less than the current occupant count (2)" } })));
+      accomodationServiceSpy.updateTent.and.returnValue(throwError(() => ({ error: { message: "Beds can't be fewer than the people in this unit now (2)" } })));
 
       component.saveEdit(mockTents[0]);
 
-      expect(notificationSpy.openErrorSnackBar).toHaveBeenCalledWith("Capacity can't be less than the current occupant count (2)");
+      expect(notificationSpy.openErrorSnackBar).toHaveBeenCalledWith("Beds can't be fewer than the people in this unit now (2)");
     });
   });
 

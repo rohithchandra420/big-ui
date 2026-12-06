@@ -17,6 +17,9 @@ import { GridCell } from './field-grid.component';
 
 export type Tool = 'place' | 'path' | 'erase' | 'move';
 
+/** Same width the old bottom sheet used: below it, tent details open in the slide panel. */
+const NARROW_QUERY = '(max-width: 900px)';
+
 interface TypeGroup { id: string; name: string; tents: FieldTent[]; color: string; }
 
 /**
@@ -67,6 +70,11 @@ export class TentFieldComponent implements OnInit, AfterViewInit, OnDestroy {
   matches: string[] = [];
   selected: FieldTent | null = null;
 
+  /** Phones / tablets (≤ 900 px): tent details open in the shared slide panel, not the side column. */
+  narrow = false;
+  private narrowMql: MediaQueryList | null = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(NARROW_QUERY) : null;
+  private onNarrow = (e: MediaQueryListEvent) => { this.narrow = e.matches; };
+
   settingsOpen = false;
   settings = { name: '', rows: 1, cols: 1, area: '' };
   /** B3: the event's Camping zones on the Venue Map, and which other field each is linked to. */
@@ -93,6 +101,8 @@ export class TentFieldComponent implements OnInit, AfterViewInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.narrow = !!this.narrowMql?.matches;
+    this.narrowMql?.addEventListener('change', this.onNarrow);
     this.sub = this.route.paramMap.subscribe(p => {
       this.id = p.get('id') || '';
       this.fitPending = true;
@@ -103,7 +113,10 @@ export class TentFieldComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Fit one tick later: changing the zoom while the view is being checked isn't allowed. */
   ngAfterViewInit(): void { setTimeout(() => this.fitIfReady()); }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); }
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+    this.narrowMql?.removeEventListener('change', this.onNarrow);
+  }
 
   // ── Loading ──────────────────────────────────────────────────
   load(startEditing = false, keepSelected = ''): void {
@@ -362,6 +375,10 @@ export class TentFieldComponent implements OnInit, AfterViewInit, OnDestroy {
     this.settingsError = '';
     this.settingsOpen = true;
     this.loadZones();
+  }
+
+  closeSettings(): void {
+    if (!this.savingSettings) this.settingsOpen = false;
   }
 
   private async loadZones(): Promise<void> {

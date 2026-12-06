@@ -86,6 +86,12 @@ export class DepartmentsComponent implements OnInit, OnDestroy {
     this.panelDeptId = id;
   }
 
+  /** Delete from the panel footer: the same dialog as the card's Delete. */
+  deleteFromPanel() {
+    const dept = this.departments.find(d => d._id === this.panelDeptId);
+    if (dept) this.openDeleteDialog(dept);
+  }
+
   openDeleteDialog(dept: DeptSummary) {
     this.adminService.getDepartmentDetail(dept._id).subscribe({
       next: (detail) => {
@@ -121,5 +127,16 @@ export class DepartmentsComponent implements OnInit, OnDestroy {
 
   tlNames(dept: DeptSummary): string {
     return dept.tls.map(t => t.name).join(', ') || '—';
+  }
+
+  /** Card line: the first two names, then "+N more" (the panel lists everyone). */
+  tlShort(dept: DeptSummary): string {
+    const names = dept.tls.map(t => t.name);
+    if (names.length <= 2) return names.join(', ');
+    return `${names.slice(0, 2).join(', ')} +${names.length - 2} more`;
+  }
+
+  trackTl(_: number, t: { _id: string }): string {
+    return t._id;
   }
 }

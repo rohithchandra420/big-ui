@@ -23,6 +23,8 @@ export interface TentField {
   area?: string | null;
   counts?: FieldCounts;
   types?: FieldTypeCount[];
+  /** Fields list only (mini map on the card): each placed tent as [row, col, state]. */
+  cells?: [number, number, 'empty' | 'partly' | 'full'][];
 }
 
 export interface FieldPassType { _id: string; name: string; code?: string; }

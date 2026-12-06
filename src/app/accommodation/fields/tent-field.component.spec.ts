@@ -5,6 +5,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { BehaviorSubject, of, throwError } from 'rxjs';
+import { SlidePanelComponent } from '../../shared/slide-panel/slide-panel.component';
+import { AppSelectComponent } from '../../shared/app-select/app-select.component';
+import { AppOptionComponent } from '../../shared/app-select/app-option.component';
 
 import { TentFieldComponent } from './tent-field.component';
 import { FieldGridComponent } from './field-grid.component';
@@ -53,7 +56,7 @@ describe('TentFieldComponent', () => {
     };
     await TestBed.configureTestingModule({
       imports: [FormsModule, MatIconModule, RouterTestingModule],
-      declarations: [TentFieldComponent, FieldGridComponent, SectionHeaderStubComponent],
+      declarations: [TentFieldComponent, FieldGridComponent, SectionHeaderStubComponent, SlidePanelComponent, AppSelectComponent, AppOptionComponent],
       providers: [
         { provide: TentFieldService, useValue: service },
         { provide: NotificationService, useValue: jasmine.createSpyObj('NotificationService', ['openSucessSnackBar', 'openErrorSnackBar']) },
@@ -71,6 +74,42 @@ describe('TentFieldComponent', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   const apply = (r: number, col: number) => (c as any).apply(r, col);
+
+  describe('panels (2026-12-06)', () => {
+    it('Field settings open in a slide panel with the counts and the Danger zone', async () => {
+      await setup(true);
+      (el().querySelector('.tf-settings-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(c.settingsOpen).toBeTrue();
+      const panel = el().querySelector('app-slide-panel .tf-settings')!;
+      expect(panel.textContent).toContain('1 tent placed');
+      expect(panel.textContent).toContain('20 squares');
+      expect(panel.querySelector('.tf-danger .btn-danger')).not.toBeNull();
+      c.closeSettings();
+      expect(c.settingsOpen).toBeFalse();
+    });
+
+    it('on a narrow screen a tent opens in the slide panel, not the side column', async () => {
+      await setup(false);
+      c.narrow = true;
+      c.search = 'ravi';
+      c.runSearch();
+      fixture.detectChanges();
+      expect(el().querySelector('.tf-side .tf-d-no')).toBeNull();
+      expect(el().querySelector('app-slide-panel .tf-sheet .tf-d-no')!.textContent).toContain('SH1');
+      expect(el().textContent).toContain('1 of 2 beds taken');
+    });
+
+    it('on a wide screen the side column shows the tent', async () => {
+      await setup(false);
+      c.narrow = false;
+      c.search = 'ravi';
+      c.runSearch();
+      fixture.detectChanges();
+      expect(el().querySelector('.tf-side .tf-d-no')!.textContent).toContain('SH1');
+      expect(el().querySelector('.tf-sheet')).toBeNull();
+    });
+  });
 
   describe('as a viewer', () => {
     beforeEach(() => setup(false));
