@@ -5,6 +5,9 @@
 :root {
   /* Brand colours — keep existing palette */
   --color-primary:   #1E4638;
+  /* Tent Fields: the grass around a field (card mini map + the field page canvas) */
+  --field-grass:        #689f38;
+  --field-grass-border: #558b2f;
   --color-secondary: #386e5b;
   --color-warning:   #e69b00;
 
@@ -690,7 +693,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
   .pf-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .pf-kv dd { margin-bottom: 8px; }
 }
-@media (max-width: 600px) { .page-ph .ph-actions { width: 100%; } .page-ph .ph-actions .pill-btn { flex: 1; justify-content: center; } }
+/* Phones: two or more header buttons share one full row; a single one keeps its own size beside the title. */
+@media (max-width: 600px) { .page-ph .ph-actions:has(> :nth-child(2)) { width: 100%; } .page-ph .ph-actions:has(> :nth-child(2)) > .pill-btn { flex: 1; justify-content: center; } }
 
 /* ── Admin › Departments panel (2026-12-06) ─────────────── */
 .dd-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
@@ -2921,6 +2925,25 @@ app-date.dtp-sm .dtp-field, app-time.dtp-sm .dtp-field, app-date-time.dtp-sm .dt
 .acs-todo.acs-todo-short { background: #fef3c7; color: #92400e; }
 .acs-todo mat-icon { font-size: 16px; width: 16px; height: 16px; flex-shrink: 0; }
 @media (max-width: 480px) { .acs-total { align-items: flex-start; } }
+/* Setup page (2026-12-06): clickable cards + the Add units slide panel */
+.setup-body .acs-total { margin: 0 0 12px; }
+.setup-body .summary-card { cursor: pointer; display: flex; flex-direction: column; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.setup-body .summary-card:hover { border-color: var(--color-primary); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.setup-body .summary-card:focus-visible { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(30, 70, 56, .14); }
+.setup-body .summary-card.selected { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(30, 70, 56, .14); }
+.acs-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.acs-card-go { margin-left: auto; flex-shrink: 0; font-size: 20px; width: 20px; height: 20px; color: var(--text-muted); transition: color .15s, transform .15s; }
+.setup-body .summary-card:hover .acs-card-go { color: var(--color-primary); transform: translateX(2px); }
+.acs-card-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 12.5px; font-weight: 600; color: var(--color-primary); }
+.acs-card-foot mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.acs-panel { display: flex; flex-direction: column; gap: 10px; color: var(--text-primary); }
+.acs-panel .field { margin: 0; }
+.acs-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--text-muted); margin: 8px 0 0; }
+.acs-panel-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-secondary); }
+.acs-panel-facts b { color: var(--text-primary); }
+.acs-mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+.acs-new { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border-subtle); }
+.acs-pick { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }
 
 /* <app-multi-select> panel (B-083, 2026-11-24). On the CDK overlay, outside the component, so global. */
 .ms-panel { width: 100%; max-height: 300px; overflow-y: auto; padding: 4px; background: #fff; color: #1a1a1a; border: 1px solid #ddd; border-radius: 8px; box-shadow: var(--shadow-sm); box-sizing: border-box; }
@@ -3295,3 +3318,27 @@ app-list-toolbar { display: contents; }
 .hd-saved { margin: 10px 0 0; }
 /* PWA Phase 3 (P3-5): a tick saved on this phone, not sent yet */
 .myd-slot .myd-q { font-size: 14px; width: 14px; height: 14px; color: #a16207; }
+
+/* Accommodation › Fields › one field: tent details (side column and the phone slide panel), moved here 2026-12-06 for the component's 6 kB budget */
+.tf-d-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tf-d-no{font-size:20px;font-weight:700;color:var(--text-primary)}
+.tf-d-type,.tf-group-head{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary)}
+.tf-d-type i,.tf-group-head i{width:12px;height:12px;border-radius:3px;border:2.5px solid;display:inline-block;flex:none}
+.tf-x{background:none;border:0;cursor:pointer;color:var(--text-secondary);padding:2px;border-radius:6px}
+.tf-x:hover{background:#f1f3f1}
+.tf-d-meta{font-size:12.5px;color:var(--text-muted)}
+.tf-d-state{font-size:13px;font-weight:600;border-radius:8px;padding:6px 10px;background:#f4f5f3;color:var(--text-primary)}
+.tf-d-state.partly{background:#fef6d8;color:#92400e}.tf-d-state.full{background:#dcfce7;color:#166534}
+.tf-d-list{display:flex;flex-direction:column;gap:6px}
+.tf-d-person{display:flex;flex-direction:column;gap:3px;font-size:13px;border:1px solid var(--border-default);border-radius:10px;padding:9px 10px}
+.tf-d-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+.tf-d-line{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary);min-width:0}
+.tf-d-line mat-icon{font-size:15px;width:15px;height:15px;color:var(--text-muted);flex:none}
+.tf-d-wrap{min-width:0;overflow-wrap:anywhere}
+.tf-vacate{font:inherit;font-size:12px;font-weight:600;align-self:flex-start;margin-top:4px;padding:4px 12px;border-radius:7px;border:1px solid #fca5a5;background:#fff;color:#b91c1c;cursor:pointer}
+.tf-vacate:hover:not(:disabled){background:#fef2f2}
+.tf-vacate:disabled{opacity:.6;cursor:default}
+.tf-d-name{color:var(--text-primary);min-width:0;overflow-wrap:anywhere}
+.tf-badge{font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;background:#f4f5f3;color:var(--text-secondary);white-space:nowrap}
+.tf-badge.in{background:#dcfce7;color:#166534}
+

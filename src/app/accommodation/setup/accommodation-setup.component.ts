@@ -188,6 +188,7 @@ export class AccommodationSetupComponent implements OnInit, OnDestroy {
         this.loadTentPassTypes(event._id);
       } else {
         this.noActiveEvent = true;
+        this.panelOpen = false;
         this.tentPassTypes = [];
         this.summaries = [];
         this.totals = null;
@@ -229,6 +230,41 @@ export class AccommodationSetupComponent implements OnInit, OnDestroy {
       },
       error: () => { /* summary is best-effort display only */ }
     });
+  }
+
+  // ── Slide panel (2026-12-06): Add units, opened from the header or a card ──
+  panelOpen = false;
+
+  /** The Stay Pass type picked in the panel ('' = none yet). */
+  get selectedId(): string {
+    return this.form.value.passTypeId || '';
+  }
+
+  /** The picked type's counts (same as its card). */
+  get selectedSummary(): TentTypeSummary | null {
+    return this.summaries.find(s => s.passTypeId === this.selectedId) || null;
+  }
+
+  /** Opens the panel: a card picks its type only — Beds per unit and Quantity stay empty. */
+  openFor(passTypeId: string | null) {
+    this.lastCreated = null;
+    this.form.reset({ passTypeId: passTypeId || '', capacity: null, quantity: null, code: '' });
+    if (passTypeId) this.onPassTypeChange();
+    this.panelOpen = true;
+  }
+
+  closePanel() {
+    if (this.creating) return;
+    this.panelOpen = false;
+    this.lastCreated = null;
+  }
+
+  trackSummary(_: number, s: TentTypeSummary): string {
+    return s.passTypeId;
+  }
+
+  trackPassType(_: number, pt: PassType): string {
+    return pt._id;
   }
 
   get selectedPassType(): PassType | null {
