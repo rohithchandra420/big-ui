@@ -37,6 +37,15 @@ describe('PhotoPickerDialogComponent', () => {
     expect(component.step).toBe('choose');
   });
 
+  it('shows Upload / Take photo as choice tiles with Material icons', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const tiles = Array.from(el.querySelectorAll('.pp-choose .choice-tile'));
+    expect(tiles.length).toBe(2);
+    expect(tiles.map(t => t.querySelector('mat-icon')?.textContent?.trim()))
+      .toEqual(['add_photo_alternate', 'photo_camera']);
+    expect(tiles.map(t => t.querySelector('.choice-tile-name')?.textContent?.trim())).toEqual(['Upload photo', 'Take photo']);
+  });
+
   it('moves to the crop step for an image file', () => {
     const input = pick(new File(['x'], 'me.jpg', { type: 'image/jpeg' }));
     expect(component.step).toBe('crop');

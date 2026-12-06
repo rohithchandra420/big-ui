@@ -1,201 +1,169 @@
 <div class="page-ph">
   <div>
     <div class="page-ph-title">My Profile</div>
-    <div class="page-ph-sub">Manage your account details</div>
+    <div class="page-ph-sub">Your account and festival details</div>
+  </div>
+  <div class="ph-actions">
+    <button type="button" class="pill-btn primary" [disabled]="isOffline || !profileData" (click)="editOpen = true"><mat-icon>edit</mat-icon>Edit profile</button>
+    <button type="button" class="pill-btn" [disabled]="isOffline" (click)="passwordOpen = true"><mat-icon>key</mat-icon>Change password</button>
   </div>
 </div>
 
-<div class="profile-page">
+<div class="pf-page">
   <!-- PWA Phase 3 (P3-2): saved copy / not saved yet -->
   <app-offline-asof [mode]="asof" [asOf]="asOfTime"></app-offline-asof>
   <app-offline-none *ngIf="offlineNoCopy && !profileData"></app-offline-none>
-  <div class="profile-card">
 
-    <!-- Header -->
-    <div class="profile-header">
-      <div class="profile-avatar-wrap">
-        <app-user-avatar class="profile-avatar"
-                         [userId]="loggedInUser?._id"
-                         [name]="profileForm.get('name')?.value || 'U'"
-                         [version]="profileData?.avatarVersion"
-                         [size]="72"></app-user-avatar>
-        <div class="avatar-actions">
-          <button type="button" class="avatar-upload-label" [disabled]="photoBusy" (click)="changePhoto()">
-            {{ hasPhoto ? 'Change photo' : 'Add photo' }}
-          </button>
-          <button type="button" class="avatar-upload-label avatar-remove" *ngIf="hasPhoto"
-                  [disabled]="photoBusy" (click)="removePhoto()">Remove</button>
+  <!-- Who you are + four facts -->
+  <section class="pf-card pf-hero">
+    <div class="pf-who">
+      <div class="pf-photo">
+        <app-user-avatar [userId]="loggedInUser?._id" [name]="profileData?.name || loggedInUser?.name || 'U'"
+                         [version]="profileData?.avatarVersion" [size]="72"></app-user-avatar>
+        <div class="pf-photo-acts">
+          <button type="button" class="pf-link" [disabled]="photoBusy" (click)="changePhoto()">{{ hasPhoto ? 'Change photo' : 'Add photo' }}</button>
+          <button type="button" class="pf-link danger" *ngIf="hasPhoto" [disabled]="photoBusy" (click)="removePhoto()">Remove</button>
         </div>
       </div>
-      <div class="profile-title">
-        <div>
-          <h2>{{ profileForm.get('name')?.value || 'My Profile' }}</h2>
-          <span class="profile-role-badge">{{ profileForm.get('role')?.value }}</span>
+      <div class="pf-name">
+        <h2>{{ profileData?.name || loggedInUser?.name || 'My Profile' }}</h2>
+        <div class="pf-tags">
+          <span class="pf-role" *ngIf="roleLabel">{{ roleLabel }}</span>
+          <span *ngIf="homeDepartment">{{ homeDepartment }}</span>
+          <span *ngIf="profileData?.createdAt">Member since {{ profileData.createdAt | date: 'MMM y' }}</span>
         </div>
-        <button class="btn-outline" (click)="toggleEdit()">
-          {{ isEditMode ? 'Cancel' : 'Edit Profile' }}
-        </button>
       </div>
     </div>
 
-    <div class="divider"></div>
-
-    <!-- Basic Info Form -->
-    <form [formGroup]="profileForm" class="profile-form">
-      <div class="form-row">
-        <mat-form-field appearance="outline" class="form-field">
-          <mat-label>Name</mat-label>
-          <input matInput formControlName="name" [readonly]="!isEditMode">
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="form-field">
-          <mat-label>Phone</mat-label>
-          <input matInput formControlName="phone" [readonly]="!isEditMode">
-        </mat-form-field>
+    <div class="pf-facts" *ngIf="profileData">
+      <div class="pf-fact" [class.ok]="profileData.reportedAt">
+        <mat-icon class="ms-fill">{{ profileData.reportedAt ? 'how_to_reg' : 'schedule' }}</mat-icon>
+        <div><small>Reported</small>
+          <b>{{ profileData.reportedAt ? (profileData.reportedAt | date: 'd MMM, h:mm a') : 'Not yet' }}</b></div>
       </div>
-
-      <div class="form-row">
-        <mat-form-field appearance="outline" class="form-field">
-          <mat-label>Email</mat-label>
-          <mat-error *ngIf="profileForm.get('email')?.hasError('required')">Email is required</mat-error>
-          <mat-error *ngIf="profileForm.get('email')?.hasError('email')">Invalid email</mat-error>
-          <input matInput formControlName="email" [readonly]="!isEditMode">
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="form-field">
-          <mat-label>Role</mat-label>
-          <input matInput formControlName="role" readonly>
-        </mat-form-field>
+      <div class="pf-fact" [class.ok]="todayRecord">
+        <mat-icon class="ms-fill">{{ todayRecord ? 'event_available' : 'event_busy' }}</mat-icon>
+        <div><small>Attendance today</small><b>{{ todayRecord ? todaySlots : 'Not marked' }}</b></div>
       </div>
-    </form>
-
-    <!-- Superuser notice -->
-    <div *ngIf="isSuperuser" class="access-banner">
-      <mat-icon class="banner-icon">verified</mat-icon>
-      <div>
-        <strong>Full Access</strong>
-        <span>No department restrictions apply to this role.</span>
+      <div class="pf-fact" [class.ok]="currentStay">
+        <mat-icon class="ms-fill">{{ currentStay ? currentStay.icon : 'no_meeting_room' }}</mat-icon>
+        <div><small>Stay</small>
+          <b>{{ currentStay ? currentStay.unit + (currentStay.type ? ' · ' + currentStay.type : '') : (eventId ? 'No bed' : 'No event picked') }}</b></div>
+      </div>
+      <div class="pf-fact" [class.ok]="band?.linked">
+        <mat-icon class="ms-fill">watch</mat-icon>
+        <div><small>Staff band</small>
+          <b>{{ !eventId ? 'No event picked' : band?.linked ? 'Linked' : 'Not linked' }}</b></div>
       </div>
     </div>
+  </section>
 
-    <ng-container *ngIf="!isSuperuser">
+  <div class="pf-grid">
+    <!-- Left: details, joining, access -->
+    <div class="pf-col">
+      <section class="pf-card" *ngIf="profileData">
+        <h3 class="pf-h">Details</h3>
+        <dl class="pf-kv">
+          <dt>Email</dt><dd>{{ profileData.email }}</dd>
+          <dt>Phone</dt><dd>{{ profileData.phone || 'Not given' }}</dd>
+          <dt>Gender</dt><dd>{{ profileData.gender || 'Not given' }}</dd>
+          <dt>Food</dt><dd><span class="food-mark" [class.veg]="foodLabel === 'Veg'" [class.nonveg]="foodLabel !== 'Veg'"></span>{{ foodLabel }}</dd>
+          <ng-container *ngIf="!isSuperuser">
+            <dt>Department</dt><dd>{{ memberDepartments.length ? memberDepartments.join(', ') : 'None yet' }}</dd>
+          </ng-container>
+          <dt>Role</dt><dd>{{ roleLabel }}</dd>
+        </dl>
+      </section>
 
-      <!-- Department membership -->
-      <div class="profile-section">
-        <div class="section-label">Department</div>
-        <p *ngIf="memberDepartments.length === 0" class="no-data">No department assigned.</p>
-        <div class="dept-chips" *ngIf="memberDepartments.length > 0">
-          <span class="dept-chip" *ngFor="let dept of memberDepartments">{{ dept }}</span>
+      <section class="pf-card" *ngIf="profileData">
+        <h3 class="pf-h">Joining</h3>
+        <dl class="pf-kv">
+          <dt>Expected</dt>
+          <dd>{{ profileData.dateOfJoining ? (profileData.dateOfJoining | date: (expectedDateOnly ? 'd MMM y' : 'd MMM y, h:mm a')) : 'Not set' }}</dd>
+          <dt>Reported</dt>
+          <dd>{{ profileData.reportedAt ? (profileData.reportedAt | date: 'd MMM y, h:mm a') : 'Not yet' }}</dd>
+        </dl>
+        <p class="pf-note">Your Team Lead or the Volunteer team marks you Reported when you arrive.</p>
+      </section>
+
+      <section class="pf-card">
+        <h3 class="pf-h">Access</h3>
+        <div *ngIf="isSuperuser" class="pf-full">
+          <mat-icon class="ms-fill">verified</mat-icon>
+          <div><b>Full access</b><span>No department restrictions apply to this role.</span></div>
         </div>
-      </div>
+        <ng-container *ngIf="!isSuperuser">
+          <p *ngIf="permissionEntries.length === 0" class="pf-muted">No permissions given.</p>
+          <div class="pf-perms" *ngIf="permissionEntries.length > 0">
+            <div class="pf-perm" *ngFor="let entry of permissionEntries; trackBy: trackPerm">
+              <span>{{ entry.displayName }}</span>
+              <span class="pf-level" [ngClass]="'lv-' + entry.level">{{ entry.level }}</span>
+            </div>
+          </div>
+        </ng-container>
+      </section>
+    </div>
 
-      <!-- Effective permissions -->
-      <div class="profile-section">
-        <div class="section-label">Permissions</div>
-        <p *ngIf="permissionEntries.length === 0" class="no-data">No permissions assigned.</p>
-        <div class="perm-table" *ngIf="permissionEntries.length > 0">
-          <div class="perm-row" *ngFor="let entry of permissionEntries">
-            <span class="perm-dept">{{ entry.displayName }}</span>
-            <span class="perm-chip" [ngClass]="'level-' + entry.level">{{ entry.level }}</span>
+    <!-- Right: meal QR, stay, notifications, privacy, attendance -->
+    <div class="pf-col">
+      <section class="pf-card" *ngIf="mealQr">
+        <h3 class="pf-h">My meal QR</h3>
+        <div class="meal-qr">
+          <img [src]="mealQr" alt="Your meal QR code" width="160" height="160" />
+          <div>
+            <p class="pf-muted">Show this at the Mess Hall's Serving desk.</p>
+            <button type="button" class="pill-btn" [disabled]="mealQrBusy || isOffline" (click)="newMealQr()"><mat-icon>autorenew</mat-icon>Get a new QR</button>
           </div>
         </div>
-      </div>
+      </section>
 
-    </ng-container>
-
-    <!-- Hospitality — what the kitchen counts this person as -->
-    <div class="profile-section" *ngIf="profileData">
-      <div class="section-label">Food</div>
-      <div class="food-opts" role="radiogroup" aria-label="Food preference">
-        <button type="button" class="toggle-chip" role="radio" [disabled]="savingFood"
-                [class.on]="foodPreference === 'veg'" [attr.aria-checked]="foodPreference === 'veg'"
-                (click)="setFood('veg')"><span class="food-mark veg"></span>Veg</button>
-        <button type="button" class="toggle-chip" role="radio" [disabled]="savingFood"
-                [class.on]="foodPreference === 'non-veg'" [attr.aria-checked]="foodPreference === 'non-veg'"
-                (click)="setFood('non-veg')"><span class="food-mark nonveg"></span>Non-veg</button>
-      </div>
-    </div>
-
-    <div class="profile-section" *ngIf="profileData">
-      <div class="section-label">Location sharing</div>
-      <div class="food-opts" role="radiogroup" aria-label="Share my location when asked">
-        <button type="button" class="toggle-chip" role="radio" [disabled]="savingLocation"
-                [class.on]="!profileData.locationSharing" [attr.aria-checked]="!profileData.locationSharing" (click)="setLocationSharing(false)"><mat-icon>location_off</mat-icon>Off</button>
-        <button type="button" class="toggle-chip" role="radio" [disabled]="savingLocation"
-                [class.on]="!!profileData.locationSharing" [attr.aria-checked]="!!profileData.locationSharing" (click)="setLocationSharing(true)"><mat-icon>location_on</mat-icon>Share when asked</button>
-      </div>
-      <p class="loc-note">You are never tracked. When this is on, the Volunteer team can ask where you are. You get a notification and choose to share or decline each time. Only your position at that moment is sent, and it is deleted 30 days after the event.</p>
-    </div>
-
-    <div class="profile-section" *ngIf="profileData">
-      <div class="section-label">Phone</div>
-      <div class="phone-row">
-        <div class="field">
-          <input type="tel" inputmode="tel" maxlength="24" autocomplete="tel" aria-label="Phone number" placeholder="e.g. +91 90000 00000"
-                 [ngModel]="phoneText" (ngModelChange)="phoneDraft = $event" (keydown.enter)="savePhone()">
+      <section class="pf-card" *ngIf="myStays.length">
+        <h3 class="pf-h">My stay</h3>
+        <div class="my-stay" *ngFor="let s of myStays; trackBy: trackStay">
+          <mat-icon class="ms-fill">{{ s.icon }}</mat-icon>
+          <div class="grow">
+            <b>{{ s.unit }}</b> <span class="pf-muted">· {{ s.type }}</span><br />
+            <span class="pf-muted">{{ stayDate(s.from) }} → {{ stayDate(s.to) }}{{ s.movedOutAt ? ' · moved out' : s.movedInAt ? ' · moved in' : '' }}</span>
+          </div>
+          <a class="pill-btn" *ngIf="s.area" routerLink="/venue-map" [queryParams]="{ area: s.area._id }"><mat-icon>map</mat-icon>{{ s.area.name }}</a>
         </div>
-        <button type="button" class="btn-cta" [disabled]="!phoneChanged || !phoneValid || savingPhone" (click)="savePhone()">Save</button>
-      </div>
-      <div class="field-error" *ngIf="!phoneValid">7 to 15 digits. A leading + is allowed.</div>
-    </div>
+      </section>
 
-    <div class="profile-section" *ngIf="profileData">
-      <div class="section-label">Gender</div>
-      <div class="food-opts" role="radiogroup" aria-label="Gender">
-        <button type="button" class="toggle-chip" role="radio" *ngFor="let g of genders" [disabled]="savingGender"
-                [class.on]="profileData.gender === g" [attr.aria-checked]="profileData.gender === g" (click)="setGender(g)">{{ g }}</button>
-      </div>
-    </div>
+      <!-- PWA Phase 2 — push notifications for this device -->
+      <section class="pf-card pf-ns">
+        <app-notification-settings></app-notification-settings>
+      </section>
 
-    <!-- Hospitality H6 — where you sleep -->
-    <div class="profile-section" *ngIf="myStays.length">
-      <div class="section-label">My stay</div>
-      <div class="my-stay" *ngFor="let s of myStays; trackBy: trackStay">
-        <mat-icon class="ms-fill">{{ s.icon }}</mat-icon>
-        <div class="grow">
-          <b>{{ s.unit }}</b> <span class="no-data">· {{ s.type }}</span><br />
-          <span class="no-data">{{ stayDate(s.from) }} → {{ stayDate(s.to) }}{{ s.movedOutAt ? ' · moved out' : s.movedInAt ? ' · moved in' : '' }}</span>
+      <section class="pf-card" *ngIf="profileData">
+        <h3 class="pf-h">Privacy · location sharing</h3>
+        <div class="food-opts" role="radiogroup" aria-label="Share my location when asked">
+          <button type="button" class="toggle-chip" role="radio" [disabled]="savingLocation || isOffline"
+                  [class.on]="!profileData.locationSharing" [attr.aria-checked]="!profileData.locationSharing" (click)="setLocationSharing(false)"><mat-icon>location_off</mat-icon>Off</button>
+          <button type="button" class="toggle-chip" role="radio" [disabled]="savingLocation || isOffline"
+                  [class.on]="!!profileData.locationSharing" [attr.aria-checked]="!!profileData.locationSharing" (click)="setLocationSharing(true)"><mat-icon>location_on</mat-icon>Share when asked</button>
         </div>
-        <a class="pill-btn" *ngIf="s.area" routerLink="/venue-map" [queryParams]="{ area: s.area._id }"><mat-icon>map</mat-icon>{{ s.area.name }}</a>
-      </div>
-    </div>
+        <p class="pf-note">You are never tracked. When this is on, the Volunteer team can ask where you are. You get a notification and choose to share or decline each time. Only your position at that moment is sent, and it is deleted 30 days after the event.</p>
+      </section>
 
-    <!-- Hospitality H2 — shown at the Serving desk -->
-    <div class="profile-section" *ngIf="mealQr">
-      <div class="section-label">My meal QR</div>
-      <div class="meal-qr">
-        <img [src]="mealQr" alt="Your meal QR code" width="180" height="180" />
-        <div>
-          <p class="no-data">Show this at the Mess Hall's Serving desk.</p>
-          <button type="button" class="pill-btn" [disabled]="mealQrBusy" (click)="newMealQr()"><mat-icon>autorenew</mat-icon>Get a new QR</button>
+      <section class="pf-card">
+        <h3 class="pf-h">My attendance</h3>
+        <p *ngIf="!loadingAttendance && attendanceHistory.length === 0" class="pf-muted">No attendance recorded yet.</p>
+        <div class="pf-att" *ngIf="attendanceHistory.length > 0">
+          <div class="pf-att-row" *ngFor="let rec of attendanceHistory">
+            <span class="pf-att-date">{{ rec.date | date:'EEE d MMM' }}</span>
+            <span class="pf-att-dept">{{ deptShortCode(rec.department?.name) }}</span>
+            <span class="pf-att-dots">
+              <span class="pf-dot" [class.on]="rec.morning" data-tooltip="Morning"></span>
+              <span class="pf-dot" [class.on]="rec.afternoon" data-tooltip="Afternoon"></span>
+              <span class="pf-dot" [class.on]="rec.night" data-tooltip="Night"></span>
+            </span>
+          </div>
         </div>
-      </div>
+        <p class="pf-note" *ngIf="attendanceHistory.length > 0">Dots: morning · afternoon · night. Filled = marked.</p>
+      </section>
     </div>
-
-    <!-- PWA Phase 2 — push notifications for this device -->
-    <app-notification-settings></app-notification-settings>
-
-    <!-- My Attendance — compact history from date of joining -->
-    <div class="profile-section">
-      <div class="section-label">My Attendance</div>
-      <p *ngIf="!loadingAttendance && attendanceHistory.length === 0" class="no-data">No attendance recorded yet.</p>
-      <div class="attendance-list" *ngIf="attendanceHistory.length > 0">
-        <div class="attendance-row" *ngFor="let rec of attendanceHistory">
-          <span class="att-date">{{ rec.date | date:'MMM d' }}</span>
-          <span class="att-dept-badge">{{ deptShortCode(rec.department?.name) }}</span>
-          <span class="att-dots">
-            <span class="att-dot" [class.filled]="rec.morning" data-tooltip="Morning"></span>
-            <span class="att-dot" [class.filled]="rec.afternoon" data-tooltip="Afternoon"></span>
-            <span class="att-dot" [class.filled]="rec.night" data-tooltip="Night"></span>
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Save -->
-    <div class="profile-actions" *ngIf="isEditMode">
-      <button class="btn-brand" (click)="saveProfile()">Save Changes</button>
-    </div>
-
   </div>
 </div>
+
+<app-profile-edit [open]="editOpen" [values]="editValues" (saved)="onSaved($event)" (closed)="editOpen = false"></app-profile-edit>
+<app-change-password [open]="passwordOpen" (closed)="passwordOpen = false"></app-change-password>

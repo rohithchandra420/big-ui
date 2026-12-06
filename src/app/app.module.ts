@@ -106,6 +106,8 @@ import { TentFieldComponent } from './accommodation/fields/tent-field.component'
 import { FieldGridComponent } from './accommodation/fields/field-grid.component';
 import { FieldPickerDialogComponent } from './accommodation/fields/field-picker-dialog.component';
 import { NotificationSettingsComponent } from './profile/notification-settings/notification-settings.component';
+import { ChangePasswordComponent } from './profile/change-password/change-password.component';
+import { ProfileEditComponent } from './profile/profile-edit/profile-edit.component';
 import { AnnouncementsComponent } from './admin/announcements/announcements.component';
 import { PublicPageComponent } from './admin/public-page/public-page.component';
 import { SosComponent } from './sos/sos.component';
@@ -228,6 +230,8 @@ LOAD_WASM().subscribe()
     FieldGridComponent,
     FieldPickerDialogComponent,
     NotificationSettingsComponent,
+    ChangePasswordComponent,
+    ProfileEditComponent,
     AnnouncementsComponent,
     PublicPageComponent,
     SosComponent,

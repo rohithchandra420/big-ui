@@ -15,6 +15,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.94.0] - 2026-12-06
+
+### Added
+- My Profile: **Change password**. It opens a panel (a side panel on desktop, a bottom sheet on phones) with the current password, the new one and a confirm box, plus a show / hide eye. A checklist under the new password ticks each rule as it is met. The button is off with no connection. After the change, your other devices are signed out.
+
+### Changed
+- My Profile redesigned to match the other pages: full width, a header card with your photo, role, department and "Member since", and four facts (Reported, Attendance today, Stay, Staff band). Below it: Details, Joining (Expected and Reported time) and Access on the left; Meal QR, My stay, Notifications, Location sharing and Attendance on the right. One column on tablets and phones.
+- Photo picker (profile photos and every other photo upload): **Upload photo** and **Take photo** are now the app's own choice tiles with icons instead of emoji.
+- **Edit profile** and **Change password** sit in the page header. Edit opens a panel for your name, phone, gender and food. Your email is read-only there (an admin changes it).
+
+### Fixed
+- Volunteers could not save their own profile ("Error saving profile").
+- The phone number was shown twice on My Profile.
+
+---
+
 ## [1.93.0] - 2026-12-05
 
 ### Changed

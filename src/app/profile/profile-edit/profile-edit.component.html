@@ -1,0 +1,42 @@
+<app-slide-panel [open]="open" title="Edit Profile" icon="edit" (closed)="close()">
+  <form class="pf-edit" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="field">
+      <label for="pf-name">Name</label>
+      <input id="pf-name" type="text" formControlName="name" maxlength="60" autocomplete="name">
+      <app-field-error [control]="form.controls.name" label="Name" [messages]="nameMessages"></app-field-error>
+    </div>
+
+    <div class="field">
+      <label for="pf-phone">Phone</label>
+      <input id="pf-phone" type="tel" inputmode="tel" formControlName="phone" maxlength="24" autocomplete="tel" placeholder="e.g. +91 90000 00000">
+      <app-field-error [control]="form.controls.phone" label="Phone" [messages]="phoneMessages"></app-field-error>
+    </div>
+
+    <div class="field">
+      <label id="pf-gender-l">Gender</label>
+      <div class="pf-chips" role="radiogroup" aria-labelledby="pf-gender-l">
+        <button type="button" class="toggle-chip" role="radio" *ngFor="let g of genders"
+                [class.on]="gender === g" [attr.aria-checked]="gender === g" (click)="gender = g">{{ g }}</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label id="pf-food-l">Food</label>
+      <div class="pf-chips" role="radiogroup" aria-labelledby="pf-food-l">
+        <button type="button" class="toggle-chip" role="radio" [class.on]="food === 'veg'" [attr.aria-checked]="food === 'veg'"
+                (click)="food = 'veg'"><span class="food-mark veg"></span>Veg</button>
+        <button type="button" class="toggle-chip" role="radio" [class.on]="food === 'non-veg'" [attr.aria-checked]="food === 'non-veg'"
+                (click)="food = 'non-veg'"><span class="food-mark nonveg"></span>Non-veg</button>
+      </div>
+    </div>
+
+    <p class="pf-note">Your email, role and department are changed by an admin.</p>
+
+    <div class="warn-banner pf-edit-err" role="alert" *ngIf="error">{{ error }}</div>
+
+    <div class="cp-actions">
+      <button type="button" class="btn-ghost" (click)="close()">Cancel</button>
+      <button type="submit" class="btn-cta" [disabled]="!canSave">{{ saving ? 'Saving…' : 'Save' }}</button>
+    </div>
+  </form>
+</app-slide-panel>
