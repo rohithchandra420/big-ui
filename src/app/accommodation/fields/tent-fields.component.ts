@@ -6,6 +6,22 @@ import { EventService } from '../../core/event.service';
 import { NotificationService } from '../../core/notification.service';
 import { TentField, TentFieldService } from '../tent-field.service';
 
+/** A field drawn small on its card: one unit per square (SVG viewBox = cols × rows). */
+export interface FieldMini {
+  viewBox: string;
+  paths: { x: number; y: number }[];
+  tents: { x: number; y: number; state: string }[];
+}
+
+export function miniOf(f: TentField): FieldMini {
+  const inside = (r: number, c: number) => r >= 0 && r < f.rows && c >= 0 && c < f.cols;
+  return {
+    viewBox: `0 0 ${f.cols} ${f.rows}`,
+    paths: (f.paths || []).filter(([r, c]) => inside(r, c)).map(([r, c]) => ({ x: c, y: r })),
+    tents: (f.cells || []).filter(([r, c]) => inside(r, c)).map(([r, c, state]) => ({ x: c, y: r, state })),
+  };
+}
+
 /**
  * Accommodation › Fields (Tent Fields, Epic B): the camping fields of the
  * event in the sidebar, each with how full it is. Editors (DEV/DIR/ADMIN)
@@ -26,6 +42,9 @@ export class TentFieldsComponent implements OnInit, OnDestroy {
   canEdit = false;
   loading = false;
   loadError = '';
+
+  /** Mini map per field id, built once per load (stable objects for the template). */
+  minis = new Map<string, FieldMini>();
 
   adding = false;
   saving = false;
@@ -60,7 +79,11 @@ export class TentFieldsComponent implements OnInit, OnDestroy {
     if (!this.eventId) return;
     this.loading = true;
     this.fieldService.list(this.eventId).subscribe({
-      next: r => { this.fields = r.fields; this.unplaced = r.unplaced; this.canEdit = r.canEdit; this.loading = false; },
+      next: r => {
+        this.fields = r.fields;
+        this.minis = new Map(r.fields.map(f => [f._id, miniOf(f)]));
+        this.unplaced = r.unplaced; this.canEdit = r.canEdit; this.loading = false;
+      },
       error: e => { this.loading = false; this.loadError = e?.error?.message || 'Could not load the fields.'; }
     });
   }
@@ -79,6 +102,16 @@ export class TentFieldsComponent implements OnInit, OnDestroy {
     this.form = { name: '', rows: 10, cols: 10 };
     this.formError = '';
     this.adding = true;
+  }
+
+  cancelAdd(): void {
+    if (!this.saving) this.adding = false;
+  }
+
+  /** Squares the typed size gives (0 while the size is not valid yet). */
+  get squares(): number {
+    const rows = Number(this.form.rows), cols = Number(this.form.cols);
+    return this.sizeOk(rows) && this.sizeOk(cols) ? rows * cols : 0;
   }
 
   private sizeOk(n: number): boolean { return Number.isInteger(n) && n >= 1 && n <= this.MAX; }

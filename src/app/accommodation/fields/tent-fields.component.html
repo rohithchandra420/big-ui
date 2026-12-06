@@ -5,7 +5,9 @@
       {{ eventName || 'No event selected' }}<ng-container *ngIf="eventId && !loading"> · {{ fields.length }} {{ fields.length === 1 ? 'field' : 'fields' }}<ng-container *ngIf="canEdit"> · {{ unplaced }} {{ unplaced === 1 ? 'tent' : 'tents' }} not placed yet</ng-container></ng-container>
     </div>
   </div>
-  <button type="button" class="btn-cta" *ngIf="canEdit && !adding" (click)="startAdd()">+ New field</button>
+  <div class="ph-actions" *ngIf="canEdit && eventId">
+    <button type="button" class="pill-btn primary tf-add" (click)="startAdd()"><mat-icon>add</mat-icon>New field</button>
+  </div>
   <!-- Navigation Tabs: Back + this section's pages -->
   <app-section-header></app-section-header>
 </div>
@@ -14,32 +16,7 @@
   <div class="warn-banner" *ngIf="!eventId">No event selected. Choose one from the Event picker in the sidebar first.</div>
   <div class="alert alert-danger" *ngIf="loadError">{{ loadError }} <a href="#" (click)="$event.preventDefault(); load()">Try again</a></div>
 
-  <!-- New field -->
-  <form class="tf-new" *ngIf="adding" (ngSubmit)="create()" aria-labelledby="tf-new-title">
-    <div class="tf-new-title" id="tf-new-title">New field</div>
-    <div class="tf-new-row">
-      <div class="field tf-name">
-        <label for="tf-name">Name</label>
-        <input id="tf-name" name="name" type="text" maxlength="60" [(ngModel)]="form.name" placeholder="e.g. Shanti Field" autocomplete="off">
-      </div>
-      <div class="field tf-size">
-        <label for="tf-rows">Rows</label>
-        <input id="tf-rows" name="rows" type="number" min="1" [max]="MAX" [(ngModel)]="form.rows">
-      </div>
-      <div class="field tf-size">
-        <label for="tf-cols">Columns</label>
-        <input id="tf-cols" name="cols" type="number" min="1" [max]="MAX" [(ngModel)]="form.cols">
-      </div>
-    </div>
-    <p class="tf-hint">One tent per square. Up to {{ MAX }} × {{ MAX }}. You can change the size later.</p>
-    <div class="field-error" *ngIf="formError" role="alert">{{ formError }}</div>
-    <div class="tf-new-acts">
-      <button type="button" class="btn-ghost" (click)="adding = false" [disabled]="saving">Cancel</button>
-      <button type="submit" class="btn-cta" [disabled]="saving">{{ saving ? 'Creating…' : 'Create and lay out tents' }}</button>
-    </div>
-  </form>
-
-  <div class="tf-empty" *ngIf="eventId && !loading && !loadError && !fields.length && !adding">
+  <div class="tf-empty" *ngIf="eventId && !loading && !loadError && !fields.length">
     <mat-icon aria-hidden="true">grid_on</mat-icon>
     <div class="tf-empty-t">No tent fields yet</div>
     <div class="tf-empty-s" *ngIf="canEdit">Create a field, then place your tents on it square by square.</div>
@@ -51,6 +28,15 @@
       <span class="tf-card-top">
         <span class="tf-card-name">{{ f.name }}</span>
         <span class="tf-card-size">{{ f.rows }} × {{ f.cols }}</span>
+      </span>
+      <!-- Mini map (2026-12-06): the field's real shape, tents coloured by how full they are, walkways in sand -->
+      <span class="tf-mini" *ngIf="minis.get(f._id) as m" role="img"
+            [attr.aria-label]="'Layout of ' + f.name + ': ' + f.rows + ' rows by ' + f.cols + ' columns'">
+        <svg [attr.viewBox]="m.viewBox" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges">
+          <rect class="mm-ground" x="0" y="0" [attr.width]="f.cols" [attr.height]="f.rows"></rect>
+          <rect class="mm-walk" *ngFor="let p of m.paths" [attr.x]="p.x" [attr.y]="p.y" width="1" height="1"></rect>
+          <rect *ngFor="let t of m.tents" [attr.class]="'mm-tent ' + t.state" [attr.x]="t.x + 0.1" [attr.y]="t.y + 0.1" width="0.8" height="0.8"></rect>
+        </svg>
       </span>
       <span class="tf-bar" aria-hidden="true">
         <i class="full" [style.width.%]="share(f, 'full')"></i>
@@ -69,3 +55,33 @@
     </button>
   </div>
 </div>
+
+<!-- New field: slide panel (2026-12-06; was an inline form) -->
+<app-slide-panel [open]="adding" icon="grid_on" title="New field" [subtitle]="eventName" (closed)="cancelAdd()">
+  <form class="tf-new" *ngIf="adding" (ngSubmit)="create()" aria-label="New field">
+    <div class="field">
+      <label for="tf-name">Name</label>
+      <input id="tf-name" name="name" type="text" maxlength="60" [(ngModel)]="form.name" placeholder="e.g. Shanti Field" autocomplete="off">
+    </div>
+    <div class="form-two-col">
+      <div class="field">
+        <label for="tf-rows">Rows</label>
+        <input id="tf-rows" name="rows" type="number" min="1" [max]="MAX" [(ngModel)]="form.rows">
+      </div>
+      <div class="field">
+        <label for="tf-cols">Columns</label>
+        <input id="tf-cols" name="cols" type="number" min="1" [max]="MAX" [(ngModel)]="form.cols">
+      </div>
+    </div>
+    <div class="tf-size-line" *ngIf="squares as n">
+      <mat-icon class="ms-fill">grid_on</mat-icon>
+      <span><b>{{ form.rows }} × {{ form.cols }}</b> = {{ n }} {{ n === 1 ? 'square' : 'squares' }} · one tent per square</span>
+    </div>
+    <p class="tf-hint">Up to {{ MAX }} × {{ MAX }}. You can change the size later in Field settings.</p>
+    <div class="field-error" *ngIf="formError" role="alert">{{ formError }}</div>
+    <div class="tf-new-acts">
+      <button type="button" class="btn-ghost" (click)="cancelAdd()" [disabled]="saving">Cancel</button>
+      <button type="submit" class="btn-cta" [disabled]="saving">{{ saving ? 'Creating…' : 'Create and lay out tents' }}</button>
+    </div>
+  </form>
+</app-slide-panel>

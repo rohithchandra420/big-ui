@@ -1,26 +1,17 @@
-/* Edge to edge like Bookings / Users (user, 2026-11-12): no centred max-width column. */
-/* The form keeps its own narrower width (.setup-form). */
+/* Edge to edge like Bookings / Users (user, 2026-11-12): no centred max-width column.
+   The create form lives in a slide panel (2026-12-06); card / panel extras are global .acs-*. */
 .setup-body {
   width: 100%;
+  padding: 0;
+  color: var(--text-primary);
 }
 
-.setup-form {
-  max-width: 480px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  padding: 20px;
-  /* Edge to edge (2026-11-12): the form starts at the left, like the other full-width pages. */
-  margin: 0;
-}
-
-/* Enhancement (2026-08-20) — per-PassType inventory summary cards. Now sits
-   below the Create Units form (was above it). */
+/* Enhancement (2026-08-20) — per-PassType inventory summary cards. */
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px;
-  margin-top: 28px;
+  margin-top: 4px;
 }
 
 .summary-card {
@@ -152,15 +143,14 @@
 
 .form-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   justify-content: flex-end;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  margin-top: 16px;
 }
 
 .created-summary {
-  margin-top: 24px;
+  margin-top: 14px;
 }
 
 .created-chips {
@@ -178,8 +168,4 @@
   border-radius: 20px;
   background: #dcfce7;
   color: #166534;
-}
-
-@media (max-width: 600px) {
-  .setup-body { max-width: 100%; }
 }

@@ -15,6 +15,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.96.0] - 2026-12-06
+
+### Changed
+- Accommodation › Setup:
+  - The create form moved into a slide panel (a side panel on desktop, a bottom sheet on phones), opened with **Add units** in the page header.
+  - Each Stay Pass type card can be clicked. It opens the panel with that type already picked (Beds per unit and Quantity stay empty) and shows the type's numbers: beds per pass, codes, and the same counts as the card. People who can only view see the details without the form.
+  - The panel stays open after a create and lists the new units.
+  - "about N units of M" now reads "about N units of M beds".
+- "Capacity" is now **Beds** across Accommodation: Setup ("Beds per unit", "Beds vacant/total"), Inventory (card line, edit field, table column and sort) and Fields ("n of m beds taken", "beds free").
+- Accommodation › Fields:
+  - **New field** sits in the page header and opens a slide panel, with a live size line ("10 × 10 = 100 squares").
+  - Field cards hover and focus like the other cards.
+  - Each field card shows a **mini map** of the field: its real shape, the tents coloured by how full they are (white empty, amber partly, green full) and the walkways in sand.
+- One field:
+  - Show on map, Field settings and Edit layout are pill buttons in the header.
+  - **Field settings** opens a slide panel with the field's counts, Name / Rows / Columns, the Camping zone link, and a Danger zone with Delete field.
+  - On phones and tablets a tent's details open in the standard slide panel (the Back button closes it) instead of the page's own sheet. On desktop the side column stays.
+- Phones: a single header button keeps its own size next to the page title; two or more still share one row.
+
+---
+
 ## [1.95.0] - 2026-12-06
 
 ### Changed
