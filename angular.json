@@ -71,6 +71,18 @@
               "serviceWorker": true,
               "ngswConfigPath": "ngsw-config.json"
             },
+            "hivewise": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.development.ts",
+                  "with": "src/environments/environment.hivewise.ts"
+                },
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.hivewise.ts"
+                }
+              ]
+            },
             "development": {
               "buildOptimizer": false,
               "optimization": false,
@@ -184,6 +196,18 @@
               "baseHref": "/live/",
               "serviceWorker": true,
               "ngswConfigPath": "projects/public/ngsw-config.json"
+            },
+            "hivewise": {
+              "fileReplacements": [
+                {
+                  "replace": "projects/public/src/environments/environment.development.ts",
+                  "with": "projects/public/src/environments/environment.hivewise.ts"
+                },
+                {
+                  "replace": "projects/public/src/environments/environment.ts",
+                  "with": "projects/public/src/environments/environment.hivewise.ts"
+                }
+              ]
             },
             "development": {
               "buildOptimizer": false,
