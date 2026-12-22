@@ -15,6 +15,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.96.2] - 2026-12-23
+
+### Changed
+- The browser tab icon (staff app and public page) is now a white "B" on the BiG green, instead of the framework's default icon. Sizes 16, 32 and 48 px in one file. Installed-app and phone icons are unchanged.
+
+---
+
 ## [1.96.1] - 2026-12-22
 
 ### Added

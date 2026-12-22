@@ -7,7 +7,7 @@ export const environment = {
     // The API's own subdomain of the UI's domain, so the login cookie is same-site.
     URL: 'https://api.hivewise.in',
     // Bump together with environment.ts and environment.development.ts.
-    version: '1.96.1',
+    version: '1.96.2',
     // The public participant page (separate app, built into live/).
     publicPageUrl: '/live/'
 };
