@@ -15,6 +15,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.96.1] - 2026-12-22
+
+### Added
+- Production build configuration (`hivewise`) for the staff app and the public page. It is used together with `production` and changes only the server address the app talks to. UAT builds are unchanged.
+
+### Development
+- Tests: each app's Production settings differ from UAT only in the server address.
+
+---
+
 ## [1.96.0] - 2026-12-06
 
 ### Changed
