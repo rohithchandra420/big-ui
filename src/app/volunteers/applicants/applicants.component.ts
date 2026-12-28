@@ -13,12 +13,12 @@ import { loadExcelJS } from '../../admin/user-registery/bulk-users/bulk-users.co
 import { ApplicantsService } from './applicants.service';
 import { responsesFrom, scoredFrom } from './applicant-sheets';
 import {
-  ApplicantDetail, ApplicantList, ApplicantRow, ApplicantsPage, ApplicantStatus, ImportResult, LIST_LABEL, LISTS, MODE_LABEL, SLOT_MINUTES,
+  ApplicantDetail, ApplicantList, ApplicantRow, ApplicantsPage, ApplicantStatus, ImportResult, LIST_LABEL, LISTS, MODE_LABEL, reasonLabel, SLOT_MINUTES,
   ResponsesSheet, Round, ScoredTab, SIGNALS, STATUS_LABEL, STATUSES
 } from './applicants.model';
 
 type SortKey = 'rank' | 'name' | 'score' | 'interview' | 'slot';
-type Mode = 'closed' | 'view' | 'import' | 'schedule' | 'interview' | 'questions' | 'move';
+type Mode = 'closed' | 'view' | 'import' | 'schedule' | 'interview' | 'questions' | 'move' | 'select' | 'rejected' | 'deferred';
 interface CountChip<K> { key: K; label: string; count: number }
 
 /**
@@ -78,6 +78,9 @@ export class ApplicantsComponent implements OnInit, OnDestroy {
   private isTop = false;
   private myId = '';
 
+  /** VR3: the Decision meeting replaces the list while it is open. */
+  meeting = false;
+  readonly reasonLabel = reasonLabel;
   readonly modeLabel = MODE_LABEL;
   readonly minutesList = SLOT_MINUTES;
   readonly listLabel = LIST_LABEL;
@@ -281,13 +284,26 @@ export class ApplicantsComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ── VR3: decisions ──
+
+  get canSelectNow(): boolean { return !!this.detail && this.detail.interview.state === 'done' && this.detail.status !== 'selected'; }
+  get canDecideNow(): boolean { return !!this.detail && this.detail.status !== 'selected'; }
+
+  startDecision(kind: 'select' | 'rejected' | 'deferred') { if (this.detail) this.mode = kind; }
+
+  async decisionDone() { await this.reopen(); }
+
+  openMeeting() { this.close(); this.meeting = true; }
+  closeMeeting() { this.meeting = false; }
+  async meetingChanged() { await this.load(); }
+
   openQuestions() { this.selected = null; this.mode = 'questions'; }
 
   /** Back from a sub-form to the applicant (or close). */
   backToView() { if (this.selected && this.detail) this.mode = 'view'; else this.close(); }
 
   panelClosed() {
-    if ((this.mode === 'interview' || this.mode === 'move') && this.detail) { this.mode = 'view'; return; }
+    if (['interview', 'move', 'select', 'rejected', 'deferred'].includes(this.mode) && this.detail) { this.mode = 'view'; return; }
     this.close();
   }
 
@@ -390,10 +406,13 @@ export class ApplicantsComponent implements OnInit, OnDestroy {
     if (this.mode === 'questions') return 'Interview questions';
     if (this.mode === 'interview') return `Interview · ${this.selected?.name || ''}`;
     if (this.mode === 'move') return `Move call · ${this.selected?.name || ''}`;
+    if (this.mode === 'select') return `Select · ${this.selected?.name || ''}`;
+    if (this.mode === 'rejected') return `Reject · ${this.selected?.name || ''}`;
+    if (this.mode === 'deferred') return `Defer · ${this.selected?.name || ''}`;
     return this.selected?.name || '';
   }
   get panelIcon(): string {
-    return ({ import: 'upload_file', schedule: 'event_available', questions: 'quiz', interview: 'record_voice_over', move: 'schedule' } as Record<string, string>)[this.mode] || 'person_search';
+    return ({ import: 'upload_file', schedule: 'event_available', questions: 'quiz', interview: 'record_voice_over', move: 'schedule', select: 'how_to_reg', rejected: 'block', deferred: 'schedule' } as Record<string, string>)[this.mode] || 'person_search';
   }
   get panelSubtitle(): string {
     if (this.mode === 'import') return 'Form responses + scoring workbook (.xlsx)';

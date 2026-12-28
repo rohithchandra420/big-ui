@@ -146,6 +146,10 @@ import { ApplicantsComponent } from './volunteers/applicants/applicants.componen
 import { QuestionBuilderComponent } from './volunteers/applicants/question-builder/question-builder.component';
 import { SchedulePanelComponent } from './volunteers/applicants/schedule-panel/schedule-panel.component';
 import { InterviewFormComponent } from './volunteers/applicants/interview-form/interview-form.component';
+import { DecidePanelComponent } from './volunteers/applicants/decide-panel/decide-panel.component';
+import { SelectPanelComponent } from './volunteers/applicants/select-panel/select-panel.component';
+import { VolunteerStoryComponent } from './volunteers/applicants/volunteer-story/volunteer-story.component';
+import { DecisionMeetingComponent } from './volunteers/applicants/decision-meeting/decision-meeting.component';
 import { LocationPromptComponent } from './volunteers/location-prompt/location-prompt.component';
 import { BillboardComponent } from './billboard/billboard.component';
 import { EmailActionsComponent } from './box-office/email/email-actions/email-actions.component';
@@ -275,6 +279,10 @@ LOAD_WASM().subscribe()
     QuestionBuilderComponent,
     SchedulePanelComponent,
     InterviewFormComponent,
+    DecidePanelComponent,
+    SelectPanelComponent,
+    VolunteerStoryComponent,
+    DecisionMeetingComponent,
     LocationPromptComponent
   ],
   imports: [

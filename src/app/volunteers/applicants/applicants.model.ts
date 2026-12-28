@@ -41,6 +41,9 @@ export interface ApplicantRow {
   interviewerName: string;
   interviewScore: number | null;
   interviewState: InterviewState;
+  /** VR3: the last Reject / Defer reason; the login made or linked at Select. */
+  decisionReason: string;
+  userId: string | null;
 }
 
 export type InterviewMode = 'call' | 'in-person';
@@ -138,7 +141,64 @@ export interface ApplicantDetail {
   importedAt: string | null;
   importedBy: string;
   interview: InterviewInfo;
-  history: { action: string; at: string; by: string; from: string; to: string; reason: string }[];
+  decision: DecisionInfo;
+  userId: string | null;
+  userName: string;
+  history: HistoryEntry[];
+}
+
+// ── VR3: decisions (same lists as big-api models/volunteerApplicant.js) ──
+export type DecisionKind = 'rejected' | 'deferred';
+export const REJECT_REASONS: { key: string; label: string }[] = [
+  { key: 'not-free', label: 'Not free on the festival days' }, { key: 'not-a-fit', label: 'Not a fit for the roles we need' },
+  { key: 'no-show', label: 'No-show / not reachable' }, { key: 'under-age', label: 'Under age' },
+  { key: 'teams-full', label: 'Teams already full' }, { key: 'other', label: 'Other' }
+];
+export const DEFER_REASONS: { key: string; label: string }[] = [
+  { key: 'next-event', label: 'Next event' }, { key: 'waiting-dates', label: 'Waiting on their dates' },
+  { key: 'waiting-parent', label: "Waiting on a parent's okay" }, { key: 'reserve', label: 'Keep as a reserve' },
+  { key: 'other', label: 'Other' }
+];
+export const NOTE_MAX = 500;
+const REASON_LABEL = new Map([...REJECT_REASONS, ...DEFER_REASONS].map(r => [r.key, r.label]));
+/** A stored reason key as text ("" for none). */
+export const reasonLabel = (key: string | null | undefined): string => (key ? REASON_LABEL.get(key) || key : '');
+
+export interface DecisionInfo { reason: string; note: string; by: string; at: string | null }
+export interface HistoryEntry { action: string; at: string; by: string; from: string; to: string; reason: string; note?: string }
+
+export interface PickDept { _id: string; name: string; pool: boolean }
+export interface LoginCheck {
+  /** none = a new login is made; link = an active Volunteer login is linked; refused = handle on Admin › Users. */
+  state: 'none' | 'link' | 'refused';
+  reason: string;
+  existing: { _id: string; name: string } | null;
+  departments: PickDept[];
+  eventName: string;
+  joiningDate: string;
+}
+export interface SelectRequest {
+  name?: string; email?: string; phone?: string; departmentId?: string | null;
+  dateOfJoining?: string; password?: string; foodPreference?: string; gender?: string;
+}
+export interface SelectResult { status: 'selected'; userId: string; userName: string; linked: boolean }
+
+// ── VR4: the story on a user ──
+export interface StoryApplication {
+  _id: string;
+  event: string;
+  eventName: string;
+  status: ApplicantStatus;
+  list: ApplicantList;
+  score: number | null;
+  submittedAt: string | null;
+  answers: { question: string; answer: string }[];
+  why: string;
+  topPreferences: string;
+  vehicle: string;
+  interview: { score: number | null; notes: string; state: InterviewState; interviewer: string; recordedAt: string | null; answers: { text: string; value: string }[] };
+  decision: DecisionInfo;
+  history: HistoryEntry[];
 }
 
 /** What the import sends (read in the browser from the two xlsx files). */

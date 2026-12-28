@@ -15,6 +15,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.98.0] - 2026-12-28
+
+### Added
+- Applicants › Decision meeting (header button): a full-width view that steps through interviewed people in priority order, with the queue on the left (To decide, Deferred, All interviewed), both scores, the interviewer's notes and answers, Why, Check on the call and every form answer. Reject, Defer and Select sit at the bottom; after a decision it moves on to the next person. Arrow keys step through on a computer; on phones the queue opens from a Queue button.
+- Reject and Defer ask for a reason (chips) and an optional note ("Other" needs one). The reason shows under the status in the list.
+- Select checks the email first. With no login it fills a form from the application (name, email, phone) with the department (the Unassigned pool by default, never Medical), joining date (the event's start), a starting password, food and gender. With an active Volunteer login it links that login instead; any other login is refused with the reason.
+- The applicant panel gets a Decision block with Select, Defer and Reject (Select after a finished interview).
+- Volunteer story on Admin › Users and on the Volunteers profile: a button with the latest round, decision and both scores that opens in place, with a tab per round, the interview, all form answers and the decision history. Only Developers, Directors, Admins and the Volunteer department's Team Lead see it.
+
+---
+
 ## [1.97.0] - 2026-12-28
 
 ### Added
