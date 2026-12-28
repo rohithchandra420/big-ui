@@ -1,0 +1,58 @@
+<div class="vl-form vi-sched">
+  <div class="field">
+    <label>Interviewer</label>
+    <app-select [(ngModel)]="form.interviewer" (ngModelChange)="refresh()" aria-label="Interviewer" [panelMinWidth]="220">
+      <app-option *ngFor="let i of interviewers; trackBy: trackIv" [value]="i._id">{{ i.name }}</app-option>
+    </app-select>
+  </div>
+  <div class="vi-sched-when">
+    <div class="field">
+      <label for="vi-sd">Date</label>
+      <app-date inputId="vi-sd" [(ngModel)]="form.date" (ngModelChange)="refresh()" ariaLabel="Date"></app-date>
+    </div>
+    <div class="field">
+      <label for="vi-sf">From</label>
+      <app-time inputId="vi-sf" [(ngModel)]="form.from" (ngModelChange)="refresh()" ariaLabel="From"></app-time>
+    </div>
+    <div class="field">
+      <label for="vi-st">To</label>
+      <app-time inputId="vi-st" [(ngModel)]="form.to" (ngModelChange)="refresh()" ariaLabel="To"></app-time>
+    </div>
+  </div>
+  <div class="field">
+    <label>Each call</label>
+    <div class="vi-chips" role="group" aria-label="Each call">
+      <button type="button" class="toggle-chip" *ngFor="let m of minutesList; trackBy: trackMin" [class.on]="form.minutes === m" [attr.aria-pressed]="form.minutes === m" (click)="setMinutes(m)">{{ m }} min</button>
+    </div>
+  </div>
+  <div class="field">
+    <label>How</label>
+    <div class="vi-chips" role="group" aria-label="How">
+      <button type="button" class="toggle-chip" *ngFor="let m of modes; trackBy: trackMode" [class.on]="form.mode === m.key" [attr.aria-pressed]="form.mode === m.key" (click)="setMode(m.key)"><mat-icon>{{ m.icon }}</mat-icon> {{ m.label }}</button>
+    </div>
+  </div>
+
+  <div class="vi-slots" *ngIf="timeline.length || checking">
+    <div class="vi-slots-head"><span>Calls, in priority order</span><span *ngIf="checking">Checking…</span><span *ngIf="!checking">{{ callCount }} of {{ picked.length }}</span></div>
+    <div class="vi-slot" *ngFor="let s of timeline; trackBy: trackStep" [class.busy]="s.busy">
+      <b>{{ s.at | date: 'HH:mm' }}</b>
+      <span *ngIf="!s.busy">{{ s.name }}</span>
+      <span *ngIf="s.busy" class="vi-slot-busy"><mat-icon>block</mat-icon>Already booked for this interviewer</span>
+    </div>
+  </div>
+
+  <div class="warn-banner vi-left" *ngIf="leftOut.length">
+    <b>Left out ({{ leftOut.length }})</b>
+    <span *ngFor="let l of leftOut; trackBy: trackLeft">{{ l.name }} — {{ l.reason }}<ng-container *ngIf="l.at"> ({{ l.at | date: 'EEE d MMM, HH:mm' }})</ng-container></span>
+  </div>
+
+  <div class="field">
+    <label for="vi-place">Note for the calls (optional)</label>
+    <input id="vi-place" type="text" maxlength="200" [(ngModel)]="form.place" placeholder="e.g. Meet at the Helpdesk tent" />
+  </div>
+  <div class="field-error" *ngIf="error">{{ error }}</div>
+  <div class="vl-btns">
+    <button type="button" class="btn-ghost" (click)="cancel.emit()">Cancel</button>
+    <button type="button" class="btn-cta" [disabled]="!callCount || busy || checking" (click)="confirm()">Schedule {{ callCount || '' }} interview{{ callCount === 1 ? '' : 's' }}</button>
+  </div>
+</div>

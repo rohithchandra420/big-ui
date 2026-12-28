@@ -131,6 +131,9 @@ export class NavAccessService implements OnDestroy {
   /** Volunteers: DEV/DIR/ADMIN, the Volunteer department's TL, volunteer grants — never by membership. */
   get canSeeVolunteers(): boolean { return this.authService.canViewVolunteers(this.user); }
 
+  /** Volunteers › Applicants: DEV/DIR/ADMIN and the Volunteer department's TL only. */
+  get canSeeApplicants(): boolean { return this.authService.canUseApplicants(this.user); }
+
   get canSeeAdminMenu(): boolean { return ADMIN_MENU_ROLES.includes(this.role); }
 
   /** Announcements: DEV/DIR/ADMIN and Helpdesk (department key `helpdesk`, helpdesk:manage). */
@@ -171,6 +174,7 @@ export class NavAccessService implements OnDestroy {
       case '/wash/setup': return this.canSeeWashSetup;
       case '/volunteers':
       case '/volunteers/deposits': return this.canSeeVolunteers;
+      case '/volunteers/applicants': return this.canSeeApplicants;
       case '/admin/user': return this.canSeeAdminMenu || this.isHelpdesk;   // Helpdesk: view only
       case '/admin/departments':
       case '/admin/events':

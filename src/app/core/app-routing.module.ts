@@ -55,7 +55,8 @@ import { WashReportComponent } from "../wash/report/wash-report.component";
 import { MusicGuard } from "../music/music.guard";
 import { MusicPlannerComponent } from "../music/planner/music-planner.component";
 import { MusicSetupComponent } from "../music/setup/music-setup.component";
-import { VolunteersGuard } from "../volunteers/volunteers.guard";
+import { ApplicantsGuard, VolunteersGuard } from "../volunteers/volunteers.guard";
+import { ApplicantsComponent } from "../volunteers/applicants/applicants.component";
 import { VolunteersComponent } from "../volunteers/volunteers.component";
 import { VolunteerDepositsComponent } from "../volunteers/deposits/volunteer-deposits.component";
 import { EmailAccessGuard } from "./email-access.guard";
@@ -135,6 +136,8 @@ const appRoutes: Routes = [
     // Volunteers (V1): DEV/DIR/ADMIN, the Volunteer department's TL, volunteer grants.
     { path: 'volunteers', canActivate: [AuthGuard, VolunteersGuard], component: VolunteersComponent },
     { path: 'volunteers/deposits', canActivate: [AuthGuard, VolunteersGuard], component: VolunteerDepositsComponent },
+    // Volunteer Intake (VOLUNTEER_INTAKE_CONTEXT.md): DEV/DIR/ADMIN and the Volunteer TL only.
+    { path: 'volunteers/applicants', canActivate: [AuthGuard, ApplicantsGuard], component: ApplicantsComponent },
     { path: 'workshops', canActivate: [AuthGuard], component: WorkshopPlannerComponent },
     // A session's lists and door — the Workshop team (members, workshop:write, the Plan group).
     { path: 'workshops/sessions/:id', canActivate: [AuthGuard, WorkshopReadGuard], component: SessionListsComponent }, // readers (Reports access, Helpdesk) see the lists; the page hides the actions
