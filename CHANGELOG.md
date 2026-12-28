@@ -15,6 +15,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.98.1] - 2026-12-29
+
+### Changed
+- Volunteers › Applicants › Select panel: a "Use the default password" choice, on by default when the server has a default starting password. The password field shows only when it is turned off. Other add-user forms are unchanged.
+
+---
+
 ## [1.98.0] - 2026-12-28
 
 ### Added

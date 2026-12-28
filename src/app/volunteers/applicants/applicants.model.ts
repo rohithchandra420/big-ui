@@ -176,10 +176,14 @@ export interface LoginCheck {
   departments: PickDept[];
   eventName: string;
   joiningDate: string;
+  /** Whether the server has a default starting password for Select (never the password itself). */
+  defaultPassword: boolean;
 }
 export interface SelectRequest {
   name?: string; email?: string; phone?: string; departmentId?: string | null;
   dateOfJoining?: string; password?: string; foodPreference?: string; gender?: string;
+  /** Use the server's default starting password instead of a typed one. */
+  useDefault?: boolean;
 }
 export interface SelectResult { status: 'selected'; userId: string; userName: string; linked: boolean }
 
