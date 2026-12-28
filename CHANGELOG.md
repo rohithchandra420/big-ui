@@ -15,6 +15,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.97.0] - 2026-12-28
+
+### Added
+- Volunteers › Applicants (new tab): everyone who applied to volunteer, in priority order: Shortlist, Maybe, Young – hold, No, then Not scored, and by form score within each list. The page follows the event picked in the sidebar; a Round picker opens earlier rounds, archived events too. Filter by list and status, and search by name, email or phone. Not scored (repeat form entries) is hidden until you turn it on.
+- Each row shows the rank, name and email, list, form score, the five signals as small bars (Effort, Responsibility, Life stage, Motivation, Hands-on), past Bloom, top preferences, vehicle and status. A tooltip on the Signals column explains the scoring, and each row's bars show that person's numbers. Click a row for the full details in a side panel: contact, score card with the signals, why, what to check on the call, preferences, vehicle, Excel, every form answer (each question marked Q, its answer in its own box; open one or all) and the history. On a computer only the table scrolls; its header row stays in view.
+- Import sheets: download the form responses and the scoring workbook from Google Sheets as Microsoft Excel (.xlsx), pick both, check the counts, then import. Applicants go into the event picked in the sidebar. Importing again updates the sheet data and never changes an applicant's status or history.
+- On phones the list shows as cards with the pinned search and Sort & filter bar; the details open as a bottom sheet.
+- Only Developers, Directors, Admins and the Volunteer department's Team Lead see the tab.
+- Interview questions (header button): the round's questions, with the answer type (short, long, yes / no, choice, 1–5 rating) and Required. Developers and Directors add, edit, reorder (up / down arrows) and remove them; everyone else reads them. A question with answers is hidden, not removed, and can be shown again.
+- Schedule interviews: tick people in the list (table or cards), then "Schedule interviews". Pick the interviewer (you by default), the date, From / To and the call length (10, 15, 20 or 30 min), call or in person, and an optional note. The panel shows each call in priority order, with the interviewer's booked times greyed out, and who is left out and why. Someone with a call can't be ticked; their row shows a lock with the time and interviewer.
+- New columns Interview (score out of 10) and Interview slot, both sortable, and a "My interviews" filter.
+- Applicant panel: an Interview block with the call, Start / Continue / Edit interview, and Move call / Cancel call for the interviewer or a top role until the interview is finished. The score card shows the interview score next to the form score.
+- Interview form: each question with a matching input (chips for yes / no, choice and rating), the interview score as 1–10 chips, and notes. Save draft, or Finish (needs the score and the required answers); a finished interview can be changed later.
+
+---
+
 ## [1.96.2] - 2026-12-23
 
 ### Changed

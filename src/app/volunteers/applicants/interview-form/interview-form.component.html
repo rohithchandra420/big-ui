@@ -1,0 +1,49 @@
+<div class="vl-form vi-ivf" *ngIf="applicant as a">
+  <div class="vi-ivf-meta">
+    <span *ngIf="a.interview.scheduledAt"><mat-icon>schedule</mat-icon>{{ a.interview.scheduledAt | date: 'EEE d MMM, HH:mm' }} · {{ a.interview.mode ? modeLabel[a.interview.mode] : '' }} · {{ a.interview.interviewer }}</span>
+    <span *ngIf="a.phone"><mat-icon>call</mat-icon>{{ a.phone }}</span>
+  </div>
+  <div class="vi-ivf-top">
+    <span class="vl-pill">Form score <b>{{ a.score ?? '—' }}</b></span>
+    <span class="vl-pill vi-l-check" *ngIf="a.checkOnCall">Check on the call: {{ a.checkOnCall }}</span>
+  </div>
+
+  <p class="vl-muted" *ngIf="loading">Loading the questions…</p>
+  <p class="vl-muted" *ngIf="!loading && !questions.length">No interview questions set for this round yet. You can still give the score and notes.</p>
+
+  <div class="vi-ivq" *ngFor="let q of questions; let i = index; trackBy: trackQ">
+    <div class="vi-ivq-head"><span class="vi-q-badge" aria-hidden="true">{{ i + 1 }}</span><span>{{ q.text }}<b class="vi-req" *ngIf="q.required"> *</b></span></div>
+    <ng-container [ngSwitch]="q.type">
+      <div class="vi-chips" *ngSwitchCase="'yesno'" role="group" [attr.aria-label]="q.text">
+        <button type="button" class="toggle-chip" [class.on]="values[q._id!] === 'yes'" (click)="pick(q, 'yes')">Yes</button>
+        <button type="button" class="toggle-chip" [class.on]="values[q._id!] === 'no'" (click)="pick(q, 'no')">No</button>
+      </div>
+      <div class="vi-chips" *ngSwitchCase="'choice'" role="group" [attr.aria-label]="q.text">
+        <button type="button" class="toggle-chip" *ngFor="let o of q.options; trackBy: trackV" [class.on]="values[q._id!] === o" (click)="pick(q, o)">{{ o }}</button>
+      </div>
+      <div class="vi-chips" *ngSwitchCase="'rating'" role="group" [attr.aria-label]="q.text">
+        <button type="button" class="toggle-chip vi-num-chip" *ngFor="let r of ratings; trackBy: trackV" [class.on]="values[q._id!] === r" (click)="pick(q, r)">{{ r }}</button>
+      </div>
+      <input *ngSwitchCase="'short'" type="text" maxlength="300" [attr.aria-label]="q.text" [(ngModel)]="values[q._id!]" />
+      <textarea *ngSwitchDefault rows="3" maxlength="5000" [attr.aria-label]="q.text" [(ngModel)]="values[q._id!]"></textarea>
+    </ng-container>
+  </div>
+
+  <div class="vi-ivf-score">
+    <label>Interview score *</label>
+    <div class="vi-score10" role="group" aria-label="Interview score, 1 to 10">
+      <button type="button" class="toggle-chip vi-num-chip" *ngFor="let s of scores; trackBy: trackV" [class.on]="score === s" [attr.aria-pressed]="score === s" (click)="score = score === s ? null : s">{{ s }}</button>
+    </div>
+  </div>
+  <div class="field">
+    <label for="vi-notes">Notes</label>
+    <textarea id="vi-notes" rows="3" maxlength="3000" [(ngModel)]="notes"></textarea>
+  </div>
+  <p class="vl-muted" *ngIf="a.interview.recordedBy">Last saved {{ a.interview.recordedAt | date: 'd MMM, HH:mm' }} by {{ a.interview.recordedBy }}<ng-container *ngIf="done"> · finished</ng-container></p>
+  <div class="field-error" *ngIf="error">{{ error }}</div>
+  <div class="vl-btns">
+    <button type="button" class="btn-ghost" (click)="cancel.emit()">Cancel</button>
+    <button type="button" class="btn-ghost" *ngIf="!done" [disabled]="busy" (click)="save(false)">Save draft</button>
+    <button type="button" class="btn-cta" [disabled]="busy" (click)="save(true)">{{ done ? 'Save changes' : 'Finish interview' }}</button>
+  </div>
+</div>
