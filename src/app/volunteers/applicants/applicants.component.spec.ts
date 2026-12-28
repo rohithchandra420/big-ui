@@ -20,7 +20,7 @@ const sig = { effort: 4, responsibility: 3, lifeStage: 5, motivation: 4, handsOn
 const row = (id: string, rank: number, name: string, extra: Partial<ApplicantRow> = {}): ApplicantRow => ({
   _id: id, rank, formRow: rank + 1, name, email: `${name.split(' ')[0].toLowerCase()}@example.com`, phone: '+91 90000 0000' + rank,
   list: 'shortlist', score: 90 - rank, signals: sig, pastBloom: false, topPreferences: 'Logistics', vehicle: '', excel: 'No', status: 'new',
-  slotAt: null, slotMinutes: null, slotMode: null, interviewerId: null, interviewerName: '', interviewScore: null, interviewState: 'none', ...extra
+  slotAt: null, slotMinutes: null, slotMode: null, interviewerId: null, interviewerName: '', interviewScore: null, interviewState: 'none', decisionReason: '', userId: null, ...extra
 });
 const page = (): ApplicantsPage => ({
   event: { _id: 'e7', name: 'BiG 7.0', status: 'active' },
@@ -40,7 +40,8 @@ const detail = (): ApplicantDetail => ({
   why: 'Led teams', checkOnCall: 'Exact dates', yourCall: '', importedAt: '2026-12-28T10:00:00Z', importedBy: 'Lead One',
   history: [{ action: 'imported', at: '2026-12-28T10:00:00Z', by: 'Lead One', from: '', to: '', reason: '' }],
   interview: { scheduledAt: null, minutes: null, mode: null, place: '', interviewerId: null, interviewer: '', scheduledBy: '',
-    answers: [], score: null, notes: '', state: 'none', recordedBy: '', recordedAt: null }
+    answers: [], score: null, notes: '', state: 'none', recordedBy: '', recordedAt: null },
+  decision: { reason: '', note: '', by: '', at: null }, userId: null, userName: ''
 } as any);
 
 describe('ApplicantsComponent', () => {
@@ -256,5 +257,36 @@ describe('ApplicantsComponent', () => {
     expect(component.mode).toBe('interview');
     component.panelClosed();
     expect(component.mode).toBe('view');
+  }));
+
+  // ── VR3 ──
+
+  it('Select waits for a finished interview; Defer / Reject open their panel', fakeAsync(() => {
+    start();
+    component.open(component.rows[0]); flushMicrotasks(); fixture.detectChanges();
+    expect(component.canSelectNow).toBeFalse();
+    expect(component.canDecideNow).toBeTrue();
+    component.startDecision('rejected');
+    expect(component.mode).toBe('rejected');
+    expect(component.panelTitle).toBe('Reject · Perrin Vale');
+    component.panelClosed();
+    expect(component.mode).toBe('view');
+  }));
+
+  it('the Decision meeting replaces the list while open', fakeAsync(() => {
+    start();
+    component.openMeeting(); fixture.detectChanges();
+    expect(el().querySelector('app-decision-meeting')).not.toBeNull();
+    expect(el().querySelector('.vi-tbl')).toBeNull();
+    component.closeMeeting(); fixture.detectChanges();
+    expect(el().querySelector('.vi-tbl')).not.toBeNull();
+  }));
+
+  it('shows a Reject / Defer reason under the status', fakeAsync(() => {
+    service.list.and.callFake(() => Promise.resolve({ ...page(), rows: [row('a', 1, 'Perrin Vale', { status: 'rejected', decisionReason: 'no-show' })] }));
+    start();
+    const status = el().querySelector('tbody tr td:last-child')!;
+    expect(status.textContent).toContain('Rejected');
+    expect(status.textContent).toContain('No-show / not reachable');
   }));
 });

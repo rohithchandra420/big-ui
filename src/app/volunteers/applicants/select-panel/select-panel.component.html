@@ -1,0 +1,53 @@
+<div class="vl-form vi-select" *ngIf="applicant as a">
+  <p class="vl-muted" *ngIf="loading">Checking the email…</p>
+  <ng-container *ngIf="check as c">
+    <div class="vi-note" *ngIf="c.state === 'none'"><mat-icon>info</mat-icon>
+      <span>Creates their login as a <b>Volunteer</b>, with Read on their department only, and adds them to <b>{{ c.eventName }}</b>'s staff list. Their application stays linked as their story.</span></div>
+    <div class="vi-note" *ngIf="c.state === 'link'"><mat-icon>link</mat-icon>
+      <span><b>{{ a.email }}</b> already has a Volunteer login ({{ c.existing?.name }}). Nothing new is made: the login is linked and added to <b>{{ c.eventName }}</b>'s staff list.</span></div>
+    <div class="warn-banner" *ngIf="c.state === 'refused'">{{ c.reason }}</div>
+
+    <ng-container *ngIf="creating">
+      <div class="field"><label for="vi-sn">Name *</label><input id="vi-sn" type="text" maxlength="60" [(ngModel)]="form.name" /></div>
+      <div class="vi-two">
+        <div class="field"><label for="vi-se">Email *</label><input id="vi-se" type="email" maxlength="200" [(ngModel)]="form.email" /></div>
+        <div class="field"><label for="vi-sp">Phone</label><input id="vi-sp" type="tel" maxlength="20" [(ngModel)]="form.phone" /></div>
+      </div>
+      <div class="field">
+        <label>Department</label>
+        <app-select [(ngModel)]="form.departmentId" aria-label="Department" [panelMinWidth]="220">
+          <app-option *ngFor="let d of departments; trackBy: trackDept" [value]="d._id">{{ d.name }}{{ d.pool ? ' (Unassigned pool)' : '' }}</app-option>
+        </app-select>
+        <small class="vl-muted">Any department except Medical. Leave the pool to place them later on the Volunteers board.</small>
+      </div>
+      <div class="vi-two">
+        <div class="field"><label for="vi-sj">Joining date *</label><app-date inputId="vi-sj" [(ngModel)]="form.dateOfJoining" ariaLabel="Joining date"></app-date></div>
+        <div class="field">
+          <label for="vi-spw">Starting password *</label>
+          <span class="pw-wrap">
+            <input id="vi-spw" [type]="showPassword ? 'text' : 'password'" maxlength="128" autocomplete="new-password" placeholder="Min. 8 characters" [(ngModel)]="form.password" />
+            <button type="button" class="pw-eye" (click)="showPassword = !showPassword" [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword"><mat-icon>{{ showPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button>
+          </span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Food</label>
+        <div class="vi-chips" role="group" aria-label="Food">
+          <button type="button" class="toggle-chip" *ngFor="let f of foods; trackBy: trackKey" [class.on]="form.foodPreference === f.key" (click)="form.foodPreference = form.foodPreference === f.key ? '' : f.key">{{ f.label }}</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Gender</label>
+        <div class="vi-chips" role="group" aria-label="Gender">
+          <button type="button" class="toggle-chip" *ngFor="let g of genders; trackBy: trackKey" [class.on]="form.gender === g" (click)="form.gender = form.gender === g ? '' : g">{{ g }}</button>
+        </div>
+      </div>
+    </ng-container>
+  </ng-container>
+  <div class="field-error" *ngIf="error">{{ error }}</div>
+  <div class="vl-btns">
+    <button type="button" class="btn-ghost" (click)="cancel.emit()">Back</button>
+    <button type="button" class="btn-cta" *ngIf="check && check.state !== 'refused'" [disabled]="busy" (click)="save()">
+      {{ creating ? 'Create volunteer and select' : 'Link and select' }}</button>
+  </div>
+</div>

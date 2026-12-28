@@ -3546,3 +3546,87 @@ app-list-toolbar { display: contents; }
   .vi-qrow-text { flex-basis: calc(100% - 40px); }
   .vi-pickbar-go { flex: 1; justify-content: center; }
 }
+
+/* ── Volunteers › Applicants VR3 + VR4: decisions, the meeting, the story ── */
+.vi-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.vi-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: #e8f1ec; font-size: 13px; line-height: 1.5; color: #17462f; }
+.vi-note mat-icon { flex: none; font-size: 18px; width: 18px; height: 18px; color: #17462f; }
+.vi-note b { color: #17462f; }
+.vi-select, .vi-decide { color: var(--text-primary); }
+.vi-select .field small { display: block; margin-top: 4px; font-size: 12px; }
+.vi-hist { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text-secondary); }
+.vi-hist b { font-size: 13px; color: var(--text-primary); }
+.vi-acts .pill-btn, .vi-meet-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.vi-meet-bar mat-icon { font-size: 18px; width: 18px; height: 18px; }
+/* Decision meeting */
+.vi-meet { display: flex; flex-direction: column; gap: 14px; color: var(--text-primary); }
+.vi-meet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 14px; background: #fff; }
+.vi-meet-ic { color: var(--color-primary); }
+.vi-meet-titles { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.vi-meet-titles b { font-size: 16px; color: var(--text-primary); }
+.vi-meet-titles small { font-size: 12.5px; color: var(--text-secondary); }
+.vi-meet-head .pill-btn { display: inline-flex; align-items: center; gap: 4px; }
+.vi-meet-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+.vi-queue { display: flex; flex-direction: column; max-height: calc(100vh - 260px); overflow-y: auto; border: 1px solid var(--border-default); border-radius: 14px; background: #fff; position: sticky; top: 12px; }
+.vi-queue-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid #eef2ef; background: none; text-align: left; font-size: 13px; color: var(--text-primary); cursor: pointer; }
+.vi-queue-row:hover { background: #f6f8f7; }
+.vi-queue-row.cur { background: #e8f1ec; box-shadow: inset 3px 0 0 var(--color-primary); font-weight: 600; }
+.vi-queue-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.vi-queue-s { flex: none; font-weight: 700; color: var(--color-primary); }
+.vi-queue-empty { padding: 12px; }
+.vi-queue-toggle { display: none; }
+.vi-meet-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vi-meet-who { display: flex; align-items: center; gap: 10px; }
+.vi-meet-name { flex: 1; min-width: 0; }
+.vi-meet-name h2 { margin: 0; font-size: 24px; color: var(--text-primary); }
+.vi-meet-name small { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.vi-meet-scores { display: grid; grid-template-columns: 140px 140px minmax(0, 1fr); gap: 12px; }
+.vi-meet-scores .vi-score-card { max-width: none; }
+.vi-iv-card { background: #2f855a; }
+.vi-iv-card b span { font-size: 15px; color: #fff; }
+.vi-meet-notes { padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 12px; background: #fff; font-size: 13px; color: var(--text-primary); }
+.vi-meet-notes b { color: var(--text-primary); }
+.vi-meet-notes p { margin: 4px 0 0; line-height: 1.5; color: var(--text-primary); }
+.vi-meet-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.vi-meet-box { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 12px; background: #fff; color: var(--text-primary); }
+.vi-meet-box > h4 { margin: 0; font-size: 14px; color: var(--text-primary); }
+.vi-meet-box .pill-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.vi-meet-bar { position: sticky; bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 14px; background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .08); font-size: 13px; color: var(--text-secondary); }
+.vi-defer { color: #7a4b00; border-color: #b7791f; }
+.vi-defer mat-icon { color: #7a4b00; }
+/* Volunteer story (Admin › Users, Volunteers profile) */
+.vi-story { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; color: var(--text-primary); }
+.vi-story-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; border: 1px solid var(--color-primary); border-radius: 12px; background: #f1f7f3; text-align: left; color: #17462f; cursor: pointer; }
+.vi-story-btn mat-icon { flex: none; color: #17462f; }
+.vi-story-btn-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vi-story-btn-t b { font-size: 14px; color: #17462f; }
+.vi-story-btn-t small { font-size: 12px; color: #33433b; overflow-wrap: anywhere; }
+.vi-story-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border-default); border-radius: 12px; color: var(--text-primary); }
+.vi-story-body .pill-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.vi-story-line { margin: 0; font-size: 13px; color: var(--text-primary); overflow-wrap: anywhere; }
+/* Desktop: the meeting fills the screen; only the queue and the two answer boxes scroll (user, 2026-12-28). */
+@media (min-width: 901px) {
+  .vi-meet { height: calc(100vh - var(--ph-bottom, 140px) - 24px); min-height: 520px; }
+  .vi-meet-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .vi-queue { position: static; max-height: none; min-height: 0; }
+  .vi-meet-main { min-height: 0; }
+  .vi-meet-cols { flex: 1; min-height: 0; }
+  .vi-meet-box { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .vi-meet-box > h4 { position: sticky; top: -12px; z-index: 1; margin: -12px -14px 0; padding: 12px 14px 8px; background: #fff; }
+  .vi-meet-bar { position: static; box-shadow: none; }
+}
+@media (max-width: 900px) {
+  .vi-meet-grid { grid-template-columns: minmax(0, 1fr); }
+  .vi-queue { display: none; position: static; max-height: 50vh; }
+  .vi-queue.open { display: flex; }
+  .vi-queue-toggle { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+  .vi-meet-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .vi-meet-scores { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .vi-meet-notes { grid-column: 1 / -1; }
+  .vi-two { grid-template-columns: minmax(0, 1fr); }
+  .vi-meet-bar .vi-grow { flex-basis: 100%; }
+  .vi-meet-bar button { flex: 1; justify-content: center; }
+  .vi-meet-name h2 { font-size: 20px; }
+}

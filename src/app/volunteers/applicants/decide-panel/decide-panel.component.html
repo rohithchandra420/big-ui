@@ -1,0 +1,22 @@
+<div class="vl-form vi-decide">
+  <div class="field">
+    <label>Reason *</label>
+    <div class="vi-chips" role="group" aria-label="Reason">
+      <button type="button" class="toggle-chip" *ngFor="let r of reasons; trackBy: trackKey" [class.on]="reason === r.key" [attr.aria-pressed]="reason === r.key" (click)="reason = r.key; error = ''">{{ r.label }}</button>
+    </div>
+  </div>
+  <div class="field">
+    <label for="vi-dnote">Note{{ reason === 'other' ? ' *' : ' (optional)' }}</label>
+    <textarea id="vi-dnote" rows="3" [maxlength]="noteMax" [(ngModel)]="note"></textarea>
+  </div>
+  <p class="vl-muted">{{ name }} stays on the list. You can change this decision later.</p>
+  <div class="vi-hist" *ngIf="history.length">
+    <b>History</b>
+    <span *ngFor="let h of history; trackBy: trackIndex">{{ h.action }}<ng-container *ngIf="h.reason"> · {{ label(h.reason) }}</ng-container> · {{ h.at | date: 'd MMM' }} · {{ h.by }}</span>
+  </div>
+  <div class="field-error" *ngIf="error">{{ error }}</div>
+  <div class="vl-btns">
+    <button type="button" class="btn-ghost" (click)="cancel.emit()">Back</button>
+    <button type="button" [class]="kind === 'rejected' ? 'btn-danger' : 'btn-cta'" [disabled]="busy" (click)="save()">{{ kind === 'rejected' ? 'Reject' : 'Defer' }}</button>
+  </div>
+</div>

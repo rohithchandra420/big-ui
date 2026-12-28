@@ -9,6 +9,7 @@
         <app-option *ngFor="let r of roundOptions; trackBy: trackRound" [value]="r._id">{{ r.name }} · {{ r.count || 0 }}<ng-container *ngIf="r.status === 'archived'"> · archived</ng-container></app-option>
       </app-select>
     </div>
+    <button type="button" class="pill-btn" *ngIf="roundId && !meeting" (click)="openMeeting()"><mat-icon>gavel</mat-icon>Decision meeting</button>
     <button type="button" class="pill-btn" *ngIf="roundId" (click)="openQuestions()"><mat-icon>quiz</mat-icon>Interview questions</button>
     <button type="button" class="btn-cta vi-import-btn" [disabled]="!canImport" (click)="startImport()"><mat-icon>upload_file</mat-icon><span>Import sheets</span></button>
   </div>
@@ -21,7 +22,11 @@
   <div class="alert alert-danger" *ngIf="loadError">{{ loadError }} <a href="#" (click)="$event.preventDefault(); load()">Try again</a></div>
   <p class="vl-muted" *ngIf="loading">Loading…</p>
 
-  <ng-container *ngIf="page as p">
+  <!-- VR3: the Decision meeting replaces the list while open -->
+  <app-decision-meeting *ngIf="meeting && page" [eventName]="page.event?.name || ''" [rows]="page.rows"
+                        (changed)="meetingChanged()" (leave)="closeMeeting()"></app-decision-meeting>
+
+  <ng-container *ngIf="!meeting && page as p">
     <div class="vi-empty" *ngIf="!p.rows.length && !loading">
       <mat-icon>diversity_3</mat-icon>
       <b>No applicants yet</b>
@@ -92,7 +97,7 @@
             <div class="vi-tags">
               <span class="vl-pill" [ngClass]="listTone(r.list)">{{ listLabel[r.list] }}</span>
               <span class="vl-pill vi-bloom" *ngIf="r.pastBloom">Past Bloom</span>
-              <span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}</span>
+              <span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}<ng-container *ngIf="r.decisionReason"> · {{ reasonLabel(r.decisionReason) }}</ng-container></span>
               <span class="vl-pill vi-ivscore" *ngIf="r.interviewScore">Interview {{ r.interviewScore }}/10</span>
             </div>
             <div class="vi-slotline" *ngIf="r.slotAt" [class.mine]="isMineSlot(r)"><mat-icon>{{ isMineSlot(r) ? 'event' : 'lock' }}</mat-icon>{{ r.slotAt | date: 'EEE d MMM, HH:mm' }} · {{ r.interviewerName }}</div>
@@ -142,7 +147,7 @@
               <td class="vl-wide"><span class="vl-pill vi-bloom" *ngIf="r.pastBloom">Yes</span><span *ngIf="!r.pastBloom" class="vi-dash">—</span></td>
               <td class="vl-wide">{{ r.topPreferences || '—' }}</td>
               <td class="vl-wide">{{ r.vehicle || '—' }}</td>
-              <td><span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}</span></td>
+              <td><span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}</span><small class="vi-sub" *ngIf="r.decisionReason">{{ reasonLabel(r.decisionReason) }}</small></td>
             </tr>
             <tr *ngIf="!rows.length"><td colspan="12">No applicants match.</td></tr>
           </tbody>
@@ -156,6 +161,9 @@
     <app-schedule-panel *ngIf="mode === 'schedule'" [eventId]="roundId" [picked]="pickedRows" (done)="scheduled()" (cancel)="close()"></app-schedule-panel>
     <app-question-builder *ngIf="mode === 'questions'" [eventId]="roundId" (closed)="close()"></app-question-builder>
     <app-interview-form *ngIf="mode === 'interview'" [applicant]="detail" (saved)="interviewSaved()" (cancel)="backToView()"></app-interview-form>
+    <app-select-panel *ngIf="mode === 'select'" [applicant]="detail" (done)="decisionDone()" (cancel)="backToView()"></app-select-panel>
+    <app-decide-panel *ngIf="(mode === 'rejected' || mode === 'deferred') && detail" [applicantId]="detail._id" [name]="detail.name" [kind]="$any(mode)" [history]="detail.history"
+                      (done)="decisionDone()" (cancel)="backToView()"></app-decide-panel>
     <div class="vl-form" *ngIf="mode === 'move'">
       <div class="vi-sched-when">
         <div class="field"><label for="vi-md">Date</label><app-date inputId="vi-md" [(ngModel)]="moveForm.date" ariaLabel="Date"></app-date></div>
@@ -231,6 +239,20 @@
             </button>
             <button type="button" class="pill-btn" *ngIf="canChangeCall(d)" (click)="startMove()"><mat-icon>schedule</mat-icon>Move call</button>
             <button type="button" class="pill-btn vi-danger" *ngIf="canChangeCall(d)" (click)="cancelCall()"><mat-icon>event_busy</mat-icon>Cancel call</button>
+          </div>
+        </div>
+
+        <!-- VR3: the decision -->
+        <div class="vi-ivbox">
+          <div class="vi-ivbox-head"><h4>Decision</h4></div>
+          <p class="vi-ivbox-line" *ngIf="d.status === 'selected'"><mat-icon>how_to_reg</mat-icon>Selected<ng-container *ngIf="d.decision.at"> · {{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</ng-container><ng-container *ngIf="d.userName"> · login {{ d.userName }}</ng-container></p>
+          <p class="vi-ivbox-line" *ngIf="d.decision.reason"><mat-icon>{{ d.status === 'rejected' ? 'block' : 'schedule' }}</mat-icon>{{ statusLabel[d.status] }} · {{ reasonLabel(d.decision.reason) }}<ng-container *ngIf="d.decision.note"> — {{ d.decision.note }}</ng-container>
+            <small>{{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</small></p>
+          <p class="vl-muted" *ngIf="d.status !== 'selected' && !canSelectNow">Select opens after a finished interview.</p>
+          <div class="vi-acts" *ngIf="canDecideNow">
+            <button type="button" class="btn-cta" [disabled]="!canSelectNow" (click)="startDecision('select')"><mat-icon>how_to_reg</mat-icon>Select</button>
+            <button type="button" class="pill-btn" (click)="startDecision('deferred')"><mat-icon>schedule</mat-icon>Defer</button>
+            <button type="button" class="pill-btn vi-danger" (click)="startDecision('rejected')"><mat-icon>block</mat-icon>Reject</button>
           </div>
         </div>
 

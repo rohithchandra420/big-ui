@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
-  ApplicantDetail, ApplicantsPage, ImportResult, InterviewMode, Interviewer, InterviewQuestion, QuestionSet, ResponsesSheet,
+  ApplicantDetail, ApplicantsPage, DecisionKind, ImportResult, LoginCheck, SelectRequest, SelectResult, StoryApplication, InterviewMode, Interviewer, InterviewQuestion, QuestionSet, ResponsesSheet,
   SchedulePreview, ScheduleRequest, ScheduleResult, ScoredTab
 } from './applicants.model';
 
@@ -61,5 +61,25 @@ export class ApplicantsService {
 
   saveInterview(id: string, data: { answers: { question: string; value: string }[]; score: number | null; notes: string; finish: boolean }): Promise<{ state: string; status: string }> {
     return firstValueFrom(this.http.put<{ state: string; status: string }>(`${this.url}/${id}/interview`, data));
+  }
+
+  // ── VR3: decisions ──
+
+  decide(id: string, decision: DecisionKind, reason: string, note: string): Promise<{ status: string }> {
+    return firstValueFrom(this.http.post<{ status: string }>(`${this.url}/${id}/decision`, { decision, reason, note }));
+  }
+
+  loginCheck(id: string): Promise<LoginCheck> {
+    return firstValueFrom(this.http.get<LoginCheck>(`${this.url}/${id}/login-check`));
+  }
+
+  select(id: string, data: SelectRequest): Promise<SelectResult> {
+    return firstValueFrom(this.http.post<SelectResult>(`${this.url}/${id}/select`, data));
+  }
+
+  // ── VR4: every application linked to a user ──
+
+  story(userId: string): Promise<{ applications: StoryApplication[] }> {
+    return firstValueFrom(this.http.get<{ applications: StoryApplication[] }>(`${this.url}/story/${userId}`));
   }
 }
