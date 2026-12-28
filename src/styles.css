@@ -3554,6 +3554,9 @@ app-list-toolbar { display: contents; }
 .vi-note b { color: #17462f; }
 .vi-select, .vi-decide { color: var(--text-primary); }
 .vi-select .field small { display: block; margin-top: 4px; font-size: 12px; }
+.vi-default-pw { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+.vi-default-pw mat-icon { font-size: 17px; width: 17px; height: 17px; }
+.vi-select .vi-default-pw + .pw-wrap { margin-top: 6px; }
 .vi-hist { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text-secondary); }
 .vi-hist b { font-size: 13px; color: var(--text-primary); }
 .vi-acts .pill-btn, .vi-meet-bar button { display: inline-flex; align-items: center; gap: 6px; }

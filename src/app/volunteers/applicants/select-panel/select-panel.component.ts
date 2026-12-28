@@ -22,6 +22,8 @@ export class SelectPanelComponent implements OnChanges {
   departments: PickDept[] = [];
   form = { name: '', email: '', phone: '', departmentId: '', dateOfJoining: '', password: '', foodPreference: '', gender: '' };
   showPassword = false;
+  /** Use the server's default starting password (hotfix 1.98.1; Select only). */
+  useDefault = false;
   loading = false;
   busy = false;
   error = '';
@@ -42,6 +44,7 @@ export class SelectPanelComponent implements OnChanges {
       this.departments = this.check.departments;
       this.form.departmentId = this.departments.find(d => d.pool)?._id || '';
       this.form.dateOfJoining = this.check.joiningDate;
+      this.useDefault = !!this.check.defaultPassword;
     } catch (err: any) {
       this.error = err?.error?.message || 'Could not check the email.';
     } finally {
@@ -58,14 +61,15 @@ export class SelectPanelComponent implements OnChanges {
       if (this.form.name.trim().length < 2) { this.error = 'Name: at least 2 characters.'; return; }
       if (!this.form.email.trim()) { this.error = 'An email is needed for the login.'; return; }
       if (!this.form.dateOfJoining) { this.error = 'Pick the joining date.'; return; }
-      if (this.form.password.length < 8) { this.error = 'Starting password: at least 8 characters, with upper and lower case, a number and a symbol.'; return; }
+      if (!this.useDefault && this.form.password.length < 8) { this.error = 'Starting password: at least 8 characters, with upper and lower case, a number and a symbol.'; return; }
     }
     this.busy = true;
     this.error = '';
     try {
       const r = await this.applicants.select(a._id, this.creating ? {
         name: this.form.name.trim(), email: this.form.email.trim(), phone: this.form.phone.trim(),
-        departmentId: this.form.departmentId || null, dateOfJoining: this.form.dateOfJoining, password: this.form.password,
+        departmentId: this.form.departmentId || null, dateOfJoining: this.form.dateOfJoining,
+        ...(this.useDefault ? { useDefault: true } : { password: this.form.password }),
         foodPreference: this.form.foodPreference || undefined, gender: this.form.gender || undefined
       } : {});
       this.notify.openSucessSnackBar(r.linked ? `Selected and linked: ${r.userName}` : `Selected: ${r.userName} can now log in`);

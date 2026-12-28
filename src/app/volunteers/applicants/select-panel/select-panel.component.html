@@ -23,8 +23,10 @@
       <div class="vi-two">
         <div class="field"><label for="vi-sj">Joining date *</label><app-date inputId="vi-sj" [(ngModel)]="form.dateOfJoining" ariaLabel="Joining date"></app-date></div>
         <div class="field">
-          <label for="vi-spw">Starting password *</label>
-          <span class="pw-wrap">
+          <label [attr.for]="useDefault ? null : 'vi-spw'">Starting password *</label>
+          <button type="button" class="toggle-chip vi-default-pw" *ngIf="check?.defaultPassword" [class.on]="useDefault" [attr.aria-pressed]="useDefault" (click)="useDefault = !useDefault">
+            <mat-icon>{{ useDefault ? 'check_box' : 'check_box_outline_blank' }}</mat-icon> Use the default password</button>
+          <span class="pw-wrap" *ngIf="!useDefault">
             <input id="vi-spw" [type]="showPassword ? 'text' : 'password'" maxlength="128" autocomplete="new-password" placeholder="Min. 8 characters" [(ngModel)]="form.password" />
             <button type="button" class="pw-eye" (click)="showPassword = !showPassword" [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword"><mat-icon>{{ showPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button>
           </span>
