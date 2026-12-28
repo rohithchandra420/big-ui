@@ -9,11 +9,11 @@ import { AppOptionComponent } from '../../../shared/app-select/app-option.compon
 import { DateTimeComponent } from '../../../shared/date-time/date-time.component';
 import { LoginCheck } from '../applicants.model';
 
-const check = (state: LoginCheck['state']): LoginCheck => ({
+const check = (state: LoginCheck['state'], defaultPassword = false): LoginCheck => ({
   state, reason: state === 'refused' ? 'This email belongs to a TL login. Handle it on Admin › Users.' : '',
   existing: state === 'none' ? null : { _id: 'u5', name: 'Oren C' },
   departments: [{ _id: 'd1', name: 'Tenting', pool: false }, { _id: 'd0', name: 'Volunteer', pool: true }],
-  eventName: 'BiG 7.0', joiningDate: '2027-02-12'
+  eventName: 'BiG 7.0', joiningDate: '2027-02-12', defaultPassword
 });
 
 describe('SelectPanelComponent', () => {
@@ -22,8 +22,8 @@ describe('SelectPanelComponent', () => {
   let service: jasmine.SpyObj<ApplicantsService>;
   let done = 0;
   const el = () => fixture.nativeElement as HTMLElement;
-  const start = (state: LoginCheck['state']) => {
-    service.loginCheck.and.returnValue(Promise.resolve(check(state)));
+  const start = (state: LoginCheck['state'], withDefault = false) => {
+    service.loginCheck.and.returnValue(Promise.resolve(check(state, withDefault)));
     c.applicant = { _id: 'a', name: 'Oren Castellane', email: 'oren.c@example.com', phone: '+91 90000 11111' } as any;
     c.ngOnChanges(); flushMicrotasks(); fixture.detectChanges();
   };
@@ -71,5 +71,31 @@ describe('SelectPanelComponent', () => {
     expect(el().querySelector('.btn-cta')).toBeNull();
     c.save(); flushMicrotasks();
     expect(service.select).not.toHaveBeenCalled();
+  }));
+
+  it('default password set on the server: chip on, no field, sends useDefault only', fakeAsync(() => {
+    start('none', true);
+    expect(c.useDefault).toBeTrue();
+    expect(el().querySelector('.vi-default-pw')).not.toBeNull();
+    expect(el().querySelector('#vi-spw')).toBeNull();
+    c.save(); flushMicrotasks();
+    const sent = service.select.calls.mostRecent().args[1];
+    expect(sent.useDefault).toBeTrue();
+    expect('password' in sent).toBeFalse();
+  }));
+
+  it('turning the chip off asks for a typed password again', fakeAsync(() => {
+    start('none', true);
+    c.useDefault = false; fixture.detectChanges();
+    expect(el().querySelector('#vi-spw')).not.toBeNull();
+    c.save(); flushMicrotasks();
+    expect(c.error).toContain('password');
+    expect(service.select).not.toHaveBeenCalled();
+  }));
+
+  it('no default on the server: no chip, typed password as before', fakeAsync(() => {
+    start('none', false);
+    expect(el().querySelector('.vi-default-pw')).toBeNull();
+    expect(c.useDefault).toBeFalse();
   }));
 });
