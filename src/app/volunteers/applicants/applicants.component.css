@@ -1,0 +1,2 @@
+/* Volunteers › Applicants: styles are global (styles.css, .vi-*), like the other Volunteers pages. */
+:host { display: block; color: var(--text-primary); }

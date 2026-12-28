@@ -368,6 +368,9 @@
           </div>
         </div>
 
+        <!-- Volunteer Intake VR4: the story (top roles + Volunteer TL only; renders nothing otherwise) -->
+        <app-volunteer-story [userId]="activeUser._id"></app-volunteer-story>
+
         <!-- Staff list for the event picked in the sidebar -->
         <div class="staff-row" *ngIf="showStaff && isActive(activeUser)">
           <div>

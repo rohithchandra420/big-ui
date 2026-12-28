@@ -231,6 +231,14 @@ export class AuthService {
         return this.canAssignVolunteers(user) || (user.permissions || []).includes('volunteer:read') || this.isHelpdesk(user);
     }
 
+    /** Volunteers › Applicants (Volunteer Intake, user 2026-12-28), same rule as big-api utils/intakeAccess.js:
+     *  DEV/DIR/ADMIN and the Volunteer department's TL only — a volunteer grant or Helpdesk gives nothing. */
+    canUseApplicants(user: User | null): boolean {
+        if (!user) return false;
+        if (['DEV', 'DIR', 'ADMIN'].includes(user.role)) return true;
+        return user.role === 'TL' && this.inDepartmentKey(user, 'volunteer');
+    }
+
     /** Accommodation (key `tenting`), same rule as big-api utils/tentingAccess.js —
      *  Read (see Setup, Inventory, Fields): DEV/DIR/ADMIN, every Tenting member, tenting:read and up. */
     canReadTenting(user: User | null): boolean {

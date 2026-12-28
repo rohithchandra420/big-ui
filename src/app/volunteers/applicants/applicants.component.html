@@ -1,0 +1,334 @@
+<div class="page-ph">
+  <div>
+    <div class="page-ph-title">Applicants</div>
+    <div class="page-ph-sub">People who applied to volunteer, in priority order</div>
+  </div>
+  <div class="ph-actions">
+    <div class="vi-intake" *ngIf="roundOptions.length > 1 || (roundOptions.length === 1 && roundOptions[0]._id !== sidebarEvent?._id)">
+      <app-select [ngModel]="roundId" (ngModelChange)="pickRound($event)" aria-label="Round" [panelMinWidth]="200">
+        <app-option *ngFor="let r of roundOptions; trackBy: trackRound" [value]="r._id">{{ r.name }} · {{ r.count || 0 }}<ng-container *ngIf="r.status === 'archived'"> · archived</ng-container></app-option>
+      </app-select>
+    </div>
+    <button type="button" class="pill-btn" *ngIf="roundId && !meeting" (click)="openMeeting()"><mat-icon>gavel</mat-icon>Decision meeting</button>
+    <button type="button" class="pill-btn" *ngIf="roundId" (click)="openQuestions()"><mat-icon>quiz</mat-icon>Interview questions</button>
+    <button type="button" class="btn-cta vi-import-btn" [disabled]="!canImport" (click)="startImport()"><mat-icon>upload_file</mat-icon><span>Import sheets</span></button>
+  </div>
+  <!-- Navigation Tabs: Back + this section's pages -->
+  <app-section-header></app-section-header>
+</div>
+
+<div class="vl-page vi-page">
+  <div class="alert alert-warning" *ngIf="!sidebarEvent && !loading">Pick an event in the sidebar to import applicants for it.</div>
+  <div class="alert alert-danger" *ngIf="loadError">{{ loadError }} <a href="#" (click)="$event.preventDefault(); load()">Try again</a></div>
+  <p class="vl-muted" *ngIf="loading">Loading…</p>
+
+  <!-- VR3: the Decision meeting replaces the list while open -->
+  <app-decision-meeting *ngIf="meeting && page" [eventName]="page.event?.name || ''" [rows]="page.rows"
+                        (changed)="meetingChanged()" (leave)="closeMeeting()"></app-decision-meeting>
+
+  <ng-container *ngIf="!meeting && page as p">
+    <div class="vi-empty" *ngIf="!p.rows.length && !loading">
+      <mat-icon>diversity_3</mat-icon>
+      <b>No applicants yet</b>
+      <span>Download the form responses and the scoring workbook from Google Sheets as Microsoft Excel (.xlsx), then use Import sheets.</span>
+    </div>
+
+    <ng-container *ngIf="p.rows.length">
+      <div class="vl-tools vi-tools">
+        <div class="search-field vl-search" *ngIf="!isPhone">
+          <mat-icon>search</mat-icon>
+          <input type="text" [(ngModel)]="search" (ngModelChange)="refilter()" placeholder="Search name, email or phone" aria-label="Search applicants" />
+        </div>
+        <div class="vi-chips" role="group" aria-label="Lists">
+          <button type="button" class="toggle-chip" *ngFor="let c of listChips; trackBy: trackChip"
+                  [class.on]="lists.has(c.key)" [attr.aria-pressed]="lists.has(c.key)" (click)="toggleList(c.key)">
+            <span class="vi-dot" [ngClass]="listTone(c.key)"></span>{{ c.label }} · {{ c.count }}
+          </button>
+        </div>
+        <button type="button" class="toggle-chip vi-mine" *ngIf="!isPhone && myCount" [class.on]="mine" [attr.aria-pressed]="mine" (click)="toggleMine()"><mat-icon>person</mat-icon> My interviews · {{ myCount }}</button>
+        <div class="vi-chips vi-status" role="group" aria-label="Status" *ngIf="!isPhone && statusChips.length > 1">
+          <button type="button" class="toggle-chip" *ngFor="let c of statusChips; trackBy: trackChip"
+                  [class.on]="status === c.key" [attr.aria-pressed]="status === c.key" (click)="setStatus(c.key)">{{ c.label }} · {{ c.count }}</button>
+        </div>
+      </div>
+      <p class="vl-muted">{{ rows.length }} of {{ p.rows.length }} · {{ p.event?.name }} · sorted by list, then form score</p>
+
+      <!-- VR2: picked people → one schedule -->
+      <div class="vi-pickbar" *ngIf="picked.size">
+        <mat-icon>check_circle</mat-icon><b>{{ picked.size }} selected</b>
+        <button type="button" class="vi-pickbar-clear" (click)="clearPicks()">Clear</button>
+        <span class="vi-grow"></span>
+        <button type="button" class="vi-pickbar-go" (click)="startSchedule()"><mat-icon>event_available</mat-icon>Schedule interviews</button>
+      </div>
+
+      <!-- Phone: one pinned toolbar holds search and Sort & filter -->
+      <app-list-toolbar *ngIf="isPhone" page="applicants" noun="applicants"
+                        [search]="search" (searchChange)="search = $event; refilter()"
+                        searchPlaceholder="Name, email or phone"
+                        [sort]="sort" [sortOptions]="sortOptions"
+                        [chips]="appliedChips" (chipRemoved)="removeChip($event)" (clearAll)="clearChips()"
+                        [resultCount]="rows.length">
+        <div ltFilters>
+          <div class="field">
+            <label>Status</label>
+            <div class="ls-seg" role="group" aria-label="Status">
+              <button type="button" [class.on]="!status" (click)="status = ''; refilter()">All</button>
+              <button type="button" *ngIf="myCount" [class.on]="mine" (click)="toggleMine()">My interviews</button>
+              <button type="button" *ngFor="let c of statusChips; trackBy: trackChip" [class.on]="status === c.key" (click)="setStatus(c.key)">{{ c.label }}</button>
+            </div>
+          </div>
+        </div>
+      </app-list-toolbar>
+
+      <ng-container *ngIf="cardsView">
+        <div class="pc-list">
+          <div class="pc-card vi-card" *ngFor="let r of cardRows; trackBy: trackRow" [ngClass]="'vi-c-' + r.list"
+               [class.current]="mode === 'view' && selected?._id === r._id"
+               role="button" tabindex="0" (click)="open(r)" (keydown.enter)="open(r)">
+            <div class="pc-head">
+              <button type="button" class="vl-tickbox" *ngIf="canPick(r)" [class.on]="picked.has(r._id)" [attr.aria-pressed]="picked.has(r._id)"
+                      [attr.aria-label]="'Pick ' + r.name" (click)="togglePick(r, $event)"><mat-icon>check</mat-icon></button>
+              <div class="pc-title">
+                <b>{{ r.rank }} · {{ r.name || '(no name)' }}</b>
+                <span>{{ r.topPreferences || r.email }}<ng-container *ngIf="r.vehicle"> · {{ r.vehicle }}</ng-container></span>
+              </div>
+              <div class="pc-id"><span class="vi-score">{{ r.score ?? '—' }}</span></div>
+            </div>
+            <div class="vi-tags">
+              <span class="vl-pill" [ngClass]="listTone(r.list)">{{ listLabel[r.list] }}</span>
+              <span class="vl-pill vi-bloom" *ngIf="r.pastBloom">Past Bloom</span>
+              <span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}<ng-container *ngIf="r.decisionReason"> · {{ reasonLabel(r.decisionReason) }}</ng-container></span>
+              <span class="vl-pill vi-ivscore" *ngIf="r.interviewScore">Interview {{ r.interviewScore }}/10</span>
+            </div>
+            <div class="vi-slotline" *ngIf="r.slotAt" [class.mine]="isMineSlot(r)"><mat-icon>{{ isMineSlot(r) ? 'event' : 'lock' }}</mat-icon>{{ r.slotAt | date: 'EEE d MMM, HH:mm' }} · {{ r.interviewerName }}</div>
+          </div>
+          <div class="pc-empty" *ngIf="!rows.length">No applicants match.</div>
+        </div>
+        <app-show-more [shown]="cardRows.length" [total]="rows.length" (more)="showMoreCards()"></app-show-more>
+      </ng-container>
+
+      <div class="vl-tbl-wrap vi-tbl-scroll" *ngIf="!cardsView">
+        <table class="tbl vl-tbl vi-tbl">
+          <thead>
+            <tr>
+              <th class="vl-pick-col"><button type="button" class="vl-tickbox" [class.on]="allShownPicked" [disabled]="!shownPickable.length" aria-label="Pick everyone shown" (click)="toggleAllShown()"><mat-icon>check</mat-icon></button></th>
+              <th appSort="rank" [sort]="sort">#</th>
+              <th appSort="name" [sort]="sort">Name</th>
+              <th>List</th>
+              <th appSort="score" [sort]="sort">Form</th>
+              <th appSort="interview" [sort]="sort">Interview</th>
+              <th appSort="slot" [sort]="sort">Interview slot</th>
+              <th class="vl-wide"><span class="vi-th-info" tabindex="0" [data-tooltip]="signalsHelp">Signals <mat-icon>info</mat-icon></span></th>
+              <th class="vl-wide">Past Bloom</th>
+              <th class="vl-wide">Top preferences</th>
+              <th class="vl-wide">Vehicle</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of rows; trackBy: trackRow" (click)="open(r)" [class.selected]="mode === 'view' && selected?._id === r._id" [class.sel]="picked.has(r._id)">
+              <td class="vl-pick-col">
+                <button type="button" class="vl-tickbox" *ngIf="canPick(r)" [class.on]="picked.has(r._id)" [attr.aria-pressed]="picked.has(r._id)" [attr.aria-label]="'Pick ' + r.name" (click)="togglePick(r, $event)"><mat-icon>check</mat-icon></button>
+              </td>
+              <td class="vi-rank">{{ r.rank }}</td>
+              <td><b>{{ r.name || '(no name)' }}</b><small class="vi-sub">{{ r.email }}</small></td>
+              <td><span class="vl-pill" [ngClass]="listTone(r.list)">{{ listLabel[r.list] }}</span></td>
+              <td class="vi-num">{{ r.score ?? '—' }}</td>
+              <td class="vi-num vi-ivnum">{{ r.interviewScore ? r.interviewScore + ' / 10' : '—' }}<small *ngIf="r.interviewState === 'draft'" class="vi-sub">draft</small></td>
+              <td>
+                <span class="vi-slotcell" *ngIf="r.slotAt; else noSlot" [class.mine]="isMineSlot(r)"><mat-icon>{{ isMineSlot(r) ? 'event' : 'lock' }}</mat-icon>{{ r.slotAt | date: 'EEE d MMM, HH:mm' }}<small class="vi-sub">{{ r.interviewerName }}</small></span>
+                <ng-template #noSlot><span class="vi-dash">—</span></ng-template>
+              </td>
+              <td class="vl-wide">
+                <span class="vi-bars" tabindex="0" [data-tooltip]="signalText(r)" [attr.aria-label]="signalText(r)">
+                  <i *ngFor="let s of signals; trackBy: trackKey" [style.height.px]="barHeight(r.signals[s.key])"></i>
+                </span>
+              </td>
+              <td class="vl-wide"><span class="vl-pill vi-bloom" *ngIf="r.pastBloom">Yes</span><span *ngIf="!r.pastBloom" class="vi-dash">—</span></td>
+              <td class="vl-wide">{{ r.topPreferences || '—' }}</td>
+              <td class="vl-wide">{{ r.vehicle || '—' }}</td>
+              <td><span class="vl-pill" [ngClass]="'vi-s-' + r.status">{{ statusLabel[r.status] }}</span><small class="vi-sub" *ngIf="r.decisionReason">{{ reasonLabel(r.decisionReason) }}</small></td>
+            </tr>
+            <tr *ngIf="!rows.length"><td colspan="12">No applicants match.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+  </ng-container>
+
+  <app-slide-panel [open]="mode !== 'closed'" [icon]="panelIcon" [title]="panelTitle" [subtitle]="panelSubtitle" (closed)="panelClosed()">
+    <!-- VR2: schedule many / questions / interview / move -->
+    <app-schedule-panel *ngIf="mode === 'schedule'" [eventId]="roundId" [picked]="pickedRows" (done)="scheduled()" (cancel)="close()"></app-schedule-panel>
+    <app-question-builder *ngIf="mode === 'questions'" [eventId]="roundId" (closed)="close()"></app-question-builder>
+    <app-interview-form *ngIf="mode === 'interview'" [applicant]="detail" (saved)="interviewSaved()" (cancel)="backToView()"></app-interview-form>
+    <app-select-panel *ngIf="mode === 'select'" [applicant]="detail" (done)="decisionDone()" (cancel)="backToView()"></app-select-panel>
+    <app-decide-panel *ngIf="(mode === 'rejected' || mode === 'deferred') && detail" [applicantId]="detail._id" [name]="detail.name" [kind]="$any(mode)" [history]="detail.history"
+                      (done)="decisionDone()" (cancel)="backToView()"></app-decide-panel>
+    <div class="vl-form" *ngIf="mode === 'move'">
+      <div class="vi-sched-when">
+        <div class="field"><label for="vi-md">Date</label><app-date inputId="vi-md" [(ngModel)]="moveForm.date" ariaLabel="Date"></app-date></div>
+        <div class="field"><label for="vi-mt">Time</label><app-time inputId="vi-mt" [(ngModel)]="moveForm.from" ariaLabel="Time"></app-time></div>
+      </div>
+      <div class="field">
+        <label>Call length</label>
+        <div class="vi-chips" role="group" aria-label="Call length">
+          <button type="button" class="toggle-chip" *ngFor="let m of minutesList" [class.on]="moveForm.minutes === m" (click)="moveForm.minutes = m">{{ m }} min</button>
+        </div>
+      </div>
+      <div class="field-error" *ngIf="moveError">{{ moveError }}</div>
+      <div class="vl-btns">
+        <button type="button" class="btn-ghost" (click)="backToView()">Back</button>
+        <button type="button" class="btn-cta" [disabled]="busy" (click)="saveMove()">Move call</button>
+      </div>
+    </div>
+
+    <!-- One applicant -->
+    <div class="vi-detail" *ngIf="mode === 'view'">
+      <div class="alert alert-danger" *ngIf="detailError">{{ detailError }}</div>
+      <p class="vl-muted" *ngIf="!detail && !detailError">Loading…</p>
+      <ng-container *ngIf="detail as d">
+        <div class="vi-contact">
+          <span *ngIf="d.phone"><mat-icon>call</mat-icon>{{ d.phone }}</span>
+          <span *ngIf="d.email"><mat-icon>mail</mat-icon>{{ d.email }}</span>
+        </div>
+        <div class="vi-tags">
+          <span class="vl-pill" [ngClass]="listTone(d.list)">{{ listLabel[d.list] }}</span>
+          <span class="vl-pill vi-bloom" *ngIf="d.pastBloom">Past Bloom</span>
+          <span class="vl-pill">{{ statusLabel[d.status] }}</span>
+          <span class="vl-pill">{{ d.eventName }} · form row {{ d.formRow }}</span>
+        </div>
+
+        <div class="vi-scorebox">
+          <div class="vi-score-card">
+            <small>Form score</small>
+            <b>{{ d.score ?? '—' }}</b>
+            <small *ngIf="!d.interview.score">Interview score comes after the interview</small>
+            <small *ngIf="d.interview.score" class="vi-iv-on-card">Interview <b>{{ d.interview.score }}</b> / 10</small>
+          </div>
+          <div class="vi-sig">
+            <div class="vi-sig-row" *ngFor="let s of signals; trackBy: trackKey">
+              <span>{{ s.label }}</span>
+              <span class="vi-track"><i [style.width.%]="barWidth(d.signals[s.key])"></i></span>
+              <b>{{ d.signals[s.key] ?? '—' }}</b>
+            </div>
+          </div>
+        </div>
+
+        <!-- VR2: the call and the interview -->
+        <div class="vi-ivbox">
+          <div class="vi-ivbox-head">
+            <h4>Interview</h4>
+            <span class="vl-pill" [ngClass]="'vi-s-' + d.status">{{ statusLabel[d.status] }}</span>
+          </div>
+          <p class="vi-ivbox-line" *ngIf="d.interview.scheduledAt">
+            <mat-icon>event</mat-icon>{{ d.interview.scheduledAt | date: 'EEE d MMM, HH:mm' }} · {{ d.interview.minutes }} min · {{ d.interview.mode ? modeLabel[d.interview.mode] : '' }} · {{ d.interview.interviewer }}
+            <small *ngIf="d.interview.place">{{ d.interview.place }}</small>
+          </p>
+          <p class="vl-muted" *ngIf="!d.interview.scheduledAt && d.status === 'new'">Not scheduled yet. Tick them in the list to schedule a call.</p>
+          <div class="vi-ivbox-answers" *ngIf="d.interview.state !== 'none'">
+            <div class="vi-answer open" *ngFor="let x of d.interview.answers; trackBy: trackIndex">
+              <div class="vi-q"><span class="vi-q-badge" aria-hidden="true">Q</span><span class="vi-q-text">{{ x.text }}</span></div>
+              <div class="vi-a"><span class="vi-a-label">Answer</span><p>{{ x.value }}</p></div>
+            </div>
+            <div class="vi-block" *ngIf="d.interview.notes"><h4>Interview notes</h4><p>{{ d.interview.notes }}</p></div>
+            <p class="vl-muted">{{ d.interview.state === 'done' ? 'Finished' : 'Draft' }} · saved {{ d.interview.recordedAt | date: 'd MMM, HH:mm' }} by {{ d.interview.recordedBy }}</p>
+          </div>
+          <div class="vi-acts">
+            <button type="button" class="btn-cta" *ngIf="d.status !== 'selected' && d.status !== 'rejected'" (click)="startInterview()">
+              <mat-icon>record_voice_over</mat-icon>{{ d.interview.state === 'none' ? 'Start interview' : d.interview.state === 'draft' ? 'Continue interview' : 'Edit interview' }}
+            </button>
+            <button type="button" class="pill-btn" *ngIf="canChangeCall(d)" (click)="startMove()"><mat-icon>schedule</mat-icon>Move call</button>
+            <button type="button" class="pill-btn vi-danger" *ngIf="canChangeCall(d)" (click)="cancelCall()"><mat-icon>event_busy</mat-icon>Cancel call</button>
+          </div>
+        </div>
+
+        <!-- VR3: the decision -->
+        <div class="vi-ivbox">
+          <div class="vi-ivbox-head"><h4>Decision</h4></div>
+          <p class="vi-ivbox-line" *ngIf="d.status === 'selected'"><mat-icon>how_to_reg</mat-icon>Selected<ng-container *ngIf="d.decision.at"> · {{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</ng-container><ng-container *ngIf="d.userName"> · login {{ d.userName }}</ng-container></p>
+          <p class="vi-ivbox-line" *ngIf="d.decision.reason"><mat-icon>{{ d.status === 'rejected' ? 'block' : 'schedule' }}</mat-icon>{{ statusLabel[d.status] }} · {{ reasonLabel(d.decision.reason) }}<ng-container *ngIf="d.decision.note"> — {{ d.decision.note }}</ng-container>
+            <small>{{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</small></p>
+          <p class="vl-muted" *ngIf="d.status !== 'selected' && !canSelectNow">Select opens after a finished interview.</p>
+          <div class="vi-acts" *ngIf="canDecideNow">
+            <button type="button" class="btn-cta" [disabled]="!canSelectNow" (click)="startDecision('select')"><mat-icon>how_to_reg</mat-icon>Select</button>
+            <button type="button" class="pill-btn" (click)="startDecision('deferred')"><mat-icon>schedule</mat-icon>Defer</button>
+            <button type="button" class="pill-btn vi-danger" (click)="startDecision('rejected')"><mat-icon>block</mat-icon>Reject</button>
+          </div>
+        </div>
+
+        <div class="vi-block" *ngIf="d.why"><h4>Why</h4><p>{{ d.why }}</p></div>
+        <div class="warn-banner vi-check" *ngIf="d.checkOnCall"><b>Check on the call</b><span>{{ d.checkOnCall }}</span></div>
+        <div class="vi-block" *ngIf="d.yourCall"><h4>Your call</h4><p>{{ d.yourCall }}</p></div>
+
+        <dl class="vi-facts">
+          <div><dt>Top preferences</dt><dd>{{ d.topPreferences || '—' }}</dd></div>
+          <div><dt>Vehicle</dt><dd>{{ d.vehicle || '—' }}</dd></div>
+          <div><dt>Excel</dt><dd>{{ d.excel || '—' }}</dd></div>
+          <div *ngIf="d.submittedAt"><dt>Applied</dt><dd>{{ d.submittedAt | date: 'd MMM y' }}</dd></div>
+        </dl>
+
+        <div class="vi-answers" *ngIf="d.answers.length">
+          <div class="vi-answers-head">
+            <h4>Form answers ({{ d.answers.length }})</h4>
+            <button type="button" class="pill-btn" (click)="toggleAllAnswers()">{{ openAnswers.size === d.answers.length ? 'Fold all' : 'Expand all' }}</button>
+          </div>
+          <div class="vi-answer" *ngFor="let a of d.answers; let i = index; trackBy: trackIndex" [class.open]="openAnswers.has(i)">
+            <button type="button" class="vi-q" [attr.aria-expanded]="openAnswers.has(i)" (click)="toggleAnswer(i)">
+              <span class="vi-q-badge" aria-hidden="true">Q</span><span class="vi-q-text">{{ a.question }}</span><mat-icon>{{ openAnswers.has(i) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            <div class="vi-a" *ngIf="openAnswers.has(i)"><span class="vi-a-label">Answer</span><p [class.vi-a-empty]="!a.answer">{{ a.answer || 'No answer' }}</p></div>
+          </div>
+        </div>
+
+        <ul class="vl-log vi-history" *ngIf="d.history.length">
+          <li *ngFor="let h of d.history; trackBy: trackIndex">
+            {{ h.action === 'imported' ? 'Imported' : h.action === 'reimported' ? 'Sheet data updated' : h.action }}
+            <small>{{ h.at | date: 'd MMM y, HH:mm' }}<ng-container *ngIf="h.by"> · {{ h.by }}</ng-container></small>
+          </li>
+        </ul>
+      </ng-container>
+    </div>
+
+    <!-- Import -->
+    <div class="vl-form vi-import" *ngIf="mode === 'import'">
+      <div class="vi-into"><mat-icon>event</mat-icon><span>Importing into <b>{{ sidebarEvent?.name }}</b></span></div>
+      <p class="vl-muted">To import for another event, pick it in the sidebar first.</p>
+
+      <div class="vi-files">
+        <label class="choice-tile vi-file" [class.on]="!!responses">
+          <input type="file" accept=".xlsx" (change)="pickFile('responses', $any($event.target))" />
+          <mat-icon>{{ responses ? 'check_circle' : 'description' }}</mat-icon>
+          <b>1 · Form responses</b>
+          <span>{{ responsesName || 'Pick the .xlsx' }}</span>
+          <small *ngIf="responses">{{ responses.rows.length }} rows read</small>
+        </label>
+        <label class="choice-tile vi-file" [class.on]="!!scored">
+          <input type="file" accept=".xlsx" (change)="pickFile('scored', $any($event.target))" />
+          <mat-icon>{{ scored ? 'check_circle' : 'table_view' }}</mat-icon>
+          <b>2 · Scoring workbook</b>
+          <span>{{ scoredName || 'Pick the .xlsx' }}</span>
+          <small *ngIf="scored">{{ scored.length }} tabs · {{ scoredRowCount }} rows</small>
+        </label>
+      </div>
+
+      <div class="vi-preview" *ngIf="preview as pv">
+        <b>Before you confirm</b>
+        <div><span>New applicants</span><b>{{ pv.created }}</b></div>
+        <div><span>Updated (already imported)</span><b>{{ pv.updated }}</b></div>
+        <div class="vi-muted-line"><span>Shortlist {{ pv.byList.shortlist }} · Maybe {{ pv.byList.maybe }} · Young – hold {{ pv.byList['young-hold'] }} · No {{ pv.byList.no }}</span></div>
+        <div><span>Responses with no score → Not scored</span><b>{{ pv.unscored }}</b></div>
+        <div [class.vi-bad]="pv.unmatched > 0"><span>Scored rows with no matching form row</span><b>{{ pv.unmatched }}</b></div>
+        <div *ngIf="pv.skipped"><span>Empty or repeated rows skipped</span><b>{{ pv.skipped }}</b></div>
+      </div>
+      <div class="warn-banner">Importing again updates the sheet data only. Status, interviews and decisions are never changed.</div>
+      <div class="field-error" *ngIf="importError">{{ importError }}</div>
+      <div class="vl-btns">
+        <button type="button" class="btn-ghost" (click)="close()">Cancel</button>
+        <button type="button" class="btn-ghost" *ngIf="responses && scored && !preview" [disabled]="busy || !canImport" (click)="check()">Check</button>
+        <button type="button" class="btn-cta" [disabled]="busy || !preview || !canImport" (click)="confirmImport()">
+          Import{{ preview ? ' ' + (preview.created + preview.updated) + ' applicants' : '' }}
+        </button>
+      </div>
+    </div>
+  </app-slide-panel>
+</div>

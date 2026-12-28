@@ -1,0 +1,63 @@
+<div class="vi-qb">
+  <p class="vl-muted" *ngIf="loading">Loading…</p>
+  <div class="alert alert-danger" *ngIf="error">{{ error }}</div>
+
+  <ng-container *ngIf="!loading">
+    <p class="vl-muted">Asked on every call this round.<ng-container *ngIf="!canEdit"> Only Developers and Directors change them.</ng-container></p>
+    <p class="vl-muted" *ngIf="!questions.length">No interview questions yet.</p>
+
+    <div class="vi-qrow" *ngFor="let q of questions; let i = index; trackBy: trackQ" [class.hidden-q]="q.hidden">
+      <ng-container *ngIf="!q.hidden; else hiddenRow">
+        <span class="vi-q-badge" aria-hidden="true">{{ i + 1 }}</span>
+        <span class="vi-qrow-text">{{ q.text }}<b class="vi-req" *ngIf="q.required" aria-label="required"> *</b>
+          <small *ngIf="q.type === 'choice'">{{ q.options.join(' · ') }}</small>
+        </span>
+        <span class="vi-type">{{ typeLabel(q.type) }}</span>
+        <ng-container *ngIf="canEdit">
+          <button type="button" class="vi-ib" (click)="move(i, -1)" [disabled]="i === 0" aria-label="Move up"><mat-icon>arrow_upward</mat-icon></button>
+          <button type="button" class="vi-ib" (click)="move(i, 1)" [disabled]="i === questions.length - 1" aria-label="Move down"><mat-icon>arrow_downward</mat-icon></button>
+          <button type="button" class="vi-ib" (click)="startEdit(i)" aria-label="Edit"><mat-icon>edit</mat-icon></button>
+          <button type="button" class="vi-ib" (click)="remove(i)" [attr.aria-label]="q.answers ? 'Hide' : 'Remove'"><mat-icon>{{ q.answers ? 'visibility_off' : 'delete' }}</mat-icon></button>
+        </ng-container>
+      </ng-container>
+      <ng-template #hiddenRow>
+        <mat-icon class="vi-muted-icon">visibility_off</mat-icon>
+        <span class="vi-qrow-text">{{ q.text }} <i>— hidden, {{ q.answers || 0 }} answer{{ q.answers === 1 ? '' : 's' }} kept</i></span>
+        <button type="button" class="vi-ib" *ngIf="canEdit" (click)="restore(i)" aria-label="Show again"><mat-icon>undo</mat-icon></button>
+      </ng-template>
+    </div>
+
+    <!-- Add / edit -->
+    <div class="vi-qform vl-form" *ngIf="canEdit && editing !== null">
+      <b class="vi-qform-title">{{ editing === -1 ? 'New question' : 'Edit question' }}</b>
+      <div class="field">
+        <label for="vi-qtext">Question</label>
+        <input id="vi-qtext" type="text" maxlength="300" [(ngModel)]="draft.text" />
+      </div>
+      <div class="field">
+        <label>Answer type</label>
+        <div class="vi-chips" role="group" aria-label="Answer type">
+          <button type="button" class="toggle-chip" *ngFor="let t of types; trackBy: trackType" [class.on]="draft.type === t.key" [attr.aria-pressed]="draft.type === t.key" (click)="draft.type = t.key">{{ t.label }}</button>
+        </div>
+      </div>
+      <div class="field" *ngIf="draft.type === 'choice'">
+        <label for="vi-qopts">Options (one per line)</label>
+        <textarea id="vi-qopts" rows="4" [(ngModel)]="draft.optionsText"></textarea>
+      </div>
+      <div><button type="button" class="toggle-chip" [class.on]="draft.required" [attr.aria-pressed]="draft.required" (click)="draft.required = !draft.required"><mat-icon>{{ draft.required ? 'check_box' : 'check_box_outline_blank' }}</mat-icon> Required</button></div>
+      <div class="field-error" *ngIf="formError">{{ formError }}</div>
+      <div class="vl-btns">
+        <button type="button" class="btn-ghost" (click)="cancelEdit()">Cancel</button>
+        <button type="button" class="btn-cta" (click)="applyDraft()">{{ editing === -1 ? 'Add question' : 'Done' }}</button>
+      </div>
+    </div>
+
+    <button type="button" class="pill-btn vi-add-q" *ngIf="canEdit && editing === null" (click)="startAdd()"><mat-icon>add</mat-icon>Add question</button>
+    <p class="vl-muted" *ngIf="canEdit">Removing a question that already has answers hides it; the answers stay on those interviews.</p>
+
+    <div class="vl-btns">
+      <button type="button" class="btn-ghost" (click)="closed.emit()">{{ dirty ? 'Discard' : 'Close' }}</button>
+      <button type="button" class="btn-cta" *ngIf="canEdit" [disabled]="!dirty || busy || editing !== null" (click)="save()">Save questions</button>
+    </div>
+  </ng-container>
+</div>

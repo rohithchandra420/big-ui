@@ -1,0 +1,40 @@
+<div class="vi-story" *ngIf="apps.length">
+  <button type="button" class="vi-story-btn" [attr.aria-expanded]="open" (click)="open = !open">
+    <mat-icon>auto_stories</mat-icon>
+    <span class="vi-story-btn-t"><b>Volunteer story</b>
+      <small>{{ apps[0].eventName }} · {{ statusLabel[apps[0].status] }} · form {{ apps[0].score ?? '—' }}<ng-container *ngIf="apps[0].interview.score"> · interview {{ apps[0].interview.score }}/10</ng-container></small></span>
+    <mat-icon>{{ open ? 'expand_less' : 'expand_more' }}</mat-icon>
+  </button>
+
+  <div class="vi-story-body" *ngIf="open && current as c">
+    <div class="vi-chips" role="tablist" aria-label="Rounds" *ngIf="apps.length > 1">
+      <button type="button" class="toggle-chip" role="tab" *ngFor="let a of apps; let i = index; trackBy: trackApp" [class.on]="pick === i" [attr.aria-selected]="pick === i" (click)="choose(i)">{{ a.eventName }} · {{ statusLabel[a.status] }}</button>
+    </div>
+    <div class="vi-tags">
+      <span class="vl-pill" [ngClass]="'vi-s-' + c.status">{{ statusLabel[c.status] }}<ng-container *ngIf="c.decision.at"> · {{ c.decision.at | date: 'd MMM' }}<ng-container *ngIf="c.decision.by"> · {{ c.decision.by }}</ng-container></ng-container></span>
+      <span class="vl-pill" [ngClass]="'vi-l-' + c.list">{{ listLabel[c.list] }}</span>
+      <span class="vl-pill">Form {{ c.score ?? '—' }}</span>
+      <span class="vl-pill vi-ivscore" *ngIf="c.interview.score">Interview {{ c.interview.score }}/10</span>
+    </div>
+    <p class="vi-story-line" *ngIf="c.decision.reason">{{ reason(c.decision.reason) }}<ng-container *ngIf="c.decision.note"> — {{ c.decision.note }}</ng-container></p>
+    <div class="vi-block" *ngIf="c.interview.notes"><h4>Interview notes<ng-container *ngIf="c.interview.interviewer"> · {{ c.interview.interviewer }}</ng-container></h4><p>{{ c.interview.notes }}</p></div>
+    <div class="vi-answer open" *ngFor="let x of c.interview.answers; trackBy: trackIndex">
+      <div class="vi-q"><span class="vi-q-badge" aria-hidden="true">Q</span><span class="vi-q-text">{{ x.text }}</span></div>
+      <div class="vi-a"><span class="vi-a-label">Answer</span><p>{{ x.value || '—' }}</p></div>
+    </div>
+    <div class="vi-block" *ngIf="c.why"><h4>Why</h4><p>{{ c.why }}</p></div>
+    <p class="vi-story-line" *ngIf="c.topPreferences || c.vehicle">{{ c.topPreferences }}<ng-container *ngIf="c.topPreferences && c.vehicle"> · </ng-container>{{ c.vehicle }}</p>
+
+    <button type="button" class="pill-btn" (click)="showForm = !showForm"><mat-icon>{{ showForm ? 'expand_less' : 'menu_book' }}</mat-icon>{{ showForm ? 'Hide' : 'All' }} {{ c.answers.length }} form answers</button>
+    <ng-container *ngIf="showForm">
+      <div class="vi-answer open" *ngFor="let x of c.answers; trackBy: trackIndex">
+        <div class="vi-q"><span class="vi-q-badge" aria-hidden="true">Q</span><span class="vi-q-text">{{ x.question }}</span></div>
+        <div class="vi-a"><span class="vi-a-label">Answer</span><p>{{ x.answer || '—' }}</p></div>
+      </div>
+    </ng-container>
+    <button type="button" class="pill-btn" (click)="showHistory = !showHistory"><mat-icon>history</mat-icon>{{ showHistory ? 'Hide history' : 'Decision history' }}</button>
+    <div class="vi-hist" *ngIf="showHistory">
+      <span *ngFor="let h of c.history; trackBy: trackIndex">{{ h.action }}<ng-container *ngIf="h.reason"> · {{ reason(h.reason) }}</ng-container> · {{ h.at | date: 'd MMM y' }} · {{ h.by }}</span>
+    </div>
+  </div>
+</div>

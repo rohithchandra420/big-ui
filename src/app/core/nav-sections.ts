@@ -104,6 +104,7 @@ export const NAV_SECTIONS: NavSection[] = [
     tabs: [
       { path: '/volunteers', label: 'Volunteers', exact: true },
       { path: '/volunteers/deposits', label: 'Deposits' },
+      { path: '/volunteers/applicants', label: 'Applicants' },
     ],
     details: [],
   },
