@@ -2804,6 +2804,15 @@ button.myd-stat:hover { border-color: var(--color-secondary); }
 .hy-all-i.w-next .hy-all-w { background: #e0f2fe; color: #075985; }
 .hy-all-i.w-past .hy-all-b { background: #fafafa; }
 .hy-all-i.w-past .hy-all-b b { color: var(--text-secondary); }
+/* Change stay (1.99.0): small Change buttons on a stay, and the panel's Result lines. */
+.hy-all-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pill-btn.hy-chg { padding: 4px 10px; font-size: 12px; color: var(--text-primary); }
+.pill-btn.hy-chg mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.hy-chg-note { margin: 4px 0 0; }
+.hy-chg-res { display: flex; gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 6px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-card); color: var(--text-primary); }
+.hy-chg-res.new { border-color: var(--color-primary); }
+.hy-chg-res .grow { flex: 1; min-width: 0; }
+.hy-chg-res small { display: block; font-size: 12px; color: var(--text-secondary); }
 @media (max-width: 760px) {
   /* Name + status on top, then department, then the unit — each on its own line so nothing squeezes the name */
   .hy-nt-r { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "d d" "u u"; row-gap: 3px; align-items: start; }

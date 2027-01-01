@@ -28,7 +28,7 @@ async function seedWorkshops({ ev, P, mk, dir, tlBox, D }) {
   for (const d of await Department.find({ key: { $exists: false } })) {
     await Department.updateOne({ _id: d._id }, { key: Department.defaultKeyFor(d.name) });   // a built-in key
   }
-  const ws = await Department.create({ name: "Workshop", description: "Workshops: venues, schedule, lists and the door." });
+  const ws = await Department.findOne({ name: "Workshop" });   // from the department seed
   D["Workshop"] = ws._id;
   const tlWs = await mk("Tara Venkatesh", "tara.workshops@example.com", "TL", "Workshop", "2025-10-01");
   const volWs = await mk("Omar Siddiqui", "omar@example.com", "VOL", "Workshop", "2026-09-30");

@@ -36,7 +36,7 @@ async function seed() {
   await mongoose.connection.db.dropDatabase();
 
   await seedPermissions(); await seedRoles(); await seedDepartments();
-  for (const name of ["Operations", "Hospitality"]) await Department.create({ name });
+  await Department.create({ name: "Operations" });   // Hospitality, Workshop… come from the department seed
   const R = {}; for (const r of await Role.find()) R[r.name] = r._id;
   const D = {}; for (const d of await Department.find()) D[d.name] = d._id;
   await Department.updateOne({ name: "Box Office" }, { description: "Gate, registration and accommodation desk." });

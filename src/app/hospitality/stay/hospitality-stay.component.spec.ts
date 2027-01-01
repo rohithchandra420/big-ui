@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { DateTimeComponent } from '../../shared/date-time/date-time.component';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -48,7 +48,7 @@ describe('HospitalityStayComponent', () => {
   let confirm: jasmine.SpyObj<ConfirmationService>;
 
   beforeEach(async () => {
-    service = jasmine.createSpyObj('HospitalityService', ['getStay', 'addStay', 'addUnits', 'searchStayPeople', 'moveStay', 'getStayNight']);
+    service = jasmine.createSpyObj('HospitalityService', ['getStay', 'addStay', 'addUnits', 'searchStayPeople', 'moveStay', 'getStayNight', 'changeStay']);
     service.getStay.and.callFake(() => Promise.resolve(overview()));
     service.getStayNight.and.callFake(() => Promise.resolve({ date: '2026-10-21', rows: nightRows() }));
     confirm = jasmine.createSpyObj('ConfirmationService', ['confirm']);
@@ -492,6 +492,151 @@ describe('HospitalityStayComponent', () => {
       expect(component.calDays).toBe(7);
       component.setCalDays(30);
       expect(component.calDates.length).toBe(5);                             // the mess ends on the 25th
+    }));
+  });
+
+  describe('Change stay (1.99.0)', () => {
+    /** Nila's stay in A-02, 21 → 23 Oct (today = the 21st). */
+    const nilaStay = () => component.data!.units[1].stays[0];
+
+    it('opens from the stay panel; another unit for all nights; Back returns to the stay panel', fakeAsync(() => {
+      start();
+      component.openRow(component.nightRows[0]);
+      fixture.detectChanges();
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('.hy-nt-acts button') as NodeListOf<HTMLElement>).find(b => b.textContent!.includes('Change stay'))!;
+      btn.click();
+      fixture.detectChanges();
+      expect(component.stayRow).toBeNull();
+      expect(fixture.nativeElement.querySelector('.sp-title').textContent).toContain('Change stay · Nila Das');
+      expect(component.change!.scope).toBe('all');
+      expect(component.changeResult).toEqual([]);                          // nothing changed yet
+      // A-01 is full on the 21st, V-1 closed: only her own unit, with her own bed counted as free
+      expect(component.changeUnits.map(u => u._id)).toEqual(['u-A-02']);
+      expect(component.changeUnits[0].label).toContain('2 free');
+      component.closeChange();
+      tick();
+      expect(component.change).toBeNull();
+      expect(component.stayRow?.name).toBe('Nila Das');
+    }));
+
+    it('from a night on: starts at the night looked at, offers units free then, shows the result and saves', fakeAsync(() => {
+      service.changeStay.and.returnValue(Promise.resolve({} as any));
+      start();
+      component.openChange(nilaStay(), '2026-10-22');
+      component.setScope('from');
+      expect([component.change!.from, component.change!.to, component.change!.unit]).toEqual(['2026-10-22', '2026-10-23', '']);
+      expect(component.changeUnits.map(u => u._id)).toEqual(['u-A-01', 'u-V-1']);
+      component.change!.unit = 'u-V-1';
+      component.rebuildChange();
+      fixture.detectChanges();
+      expect(component.changeResult.map(p => [p.unit, p.from, p.to, p.changed])).toEqual([
+        ['A-02', '2026-10-21', '2026-10-22', false], ['V-1', '2026-10-22', '2026-10-23', true]]);
+      expect(fixture.nativeElement.querySelectorAll('.hy-chg-res').length).toBe(2);
+      component.saveChange();
+      tick();
+      expect(service.changeStay).toHaveBeenCalledWith('s1', { nights: 'some', unit: 'u-V-1', from: '2026-10-22', to: '2026-10-23', confirmGender: false });
+      expect(component.change).toBeNull();
+    }));
+
+    it('only some nights: in the middle gives three stays; the dates never turn round', fakeAsync(() => {
+      const o = overview();
+      o.units[1].stays[0].to = '2026-10-24';
+      for (const u of o.units) u.nights = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24'].map(d => night(d));
+      service.getStay.and.callFake(() => Promise.resolve(o));
+      start();
+      component.openChange(nilaStay(), '2026-10-22');
+      component.setScope('some');
+      component.change!.unit = 'u-A-01';
+      component.rebuildChange();
+      expect(component.changeResult.map(p => [p.unit, p.nights])).toEqual([['A-02', 1], ['A-01', 1], ['A-02', 1]]);
+      component.change!.from = '2026-10-23';
+      component.changeDates();
+      expect(component.change!.to).toBe('2026-10-24');
+    }));
+
+    it('moved in: starts with "from a night on", never before today; All nights keeps the unit and first night', fakeAsync(() => {
+      const o = overview();
+      Object.assign(o.units[1].stays[0], { from: '2026-10-20', movedInAt: '2026-10-20T10:00:00Z' });
+      service.getStay.and.callFake(() => Promise.resolve(o));
+      start();
+      component.openChange(nilaStay(), '2026-10-20');
+      expect(component.change!.scope).toBe('from');
+      expect(component.changeFromMin).toBe('2026-10-21');
+      expect(component.change!.from).toBe('2026-10-21');
+      component.setScope('all');
+      expect(component.changeUnits.every(u => u._id === 'u-A-02')).toBeTrue();
+    }));
+
+    it('no Change once moved out, over, or read-only', fakeAsync(() => {
+      start();
+      const s = nilaStay();
+      expect(component.canChange(s)).toBeTrue();
+      expect(component.canChange({ ...s, movedOutAt: '2026-10-21T10:00:00Z' })).toBeFalse();
+      expect(component.canChange({ ...s, from: '2026-10-20', to: '2026-10-21' })).toBeFalse();
+      component.readOnly = true;
+      expect(component.canChange(s)).toBeFalse();
+    }));
+
+    it('opens from a unit and from a calendar night, and goes back there', fakeAsync(() => {
+      start();
+      component.setTab('units');
+      component.openUnit(component.data!.units[1]);
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.hy-stay .hy-chg') as HTMLButtonElement).click();
+      expect([component.expanded, !!component.change]).toEqual(['', true]);
+      component.closeChange();
+      tick();
+      expect(component.expanded).toBe('u-A-02');
+      component.openCell(component.data!.units[1], '2026-10-22');
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.hy-stay .hy-chg') as HTMLButtonElement).click();
+      expect(component.cell).toBeNull();
+      component.closeChange();
+      tick();
+      expect(component.cell!.date).toBe('2026-10-22');
+    }));
+
+    it('allocating over their own stay shows before → after and replaces on a yes', fakeAsync(() => {
+      const overlaps = [{ _id: 's9', unit: 'Dr01', from: '2026-10-21', to: '2026-10-25', left: { from: '2026-10-21', to: '2026-10-22' }, right: null }];
+      start();
+      service.addStay.and.returnValues(
+        Promise.reject({ error: { code: 'OVERLAP', message: 'They already have a stay', overlaps } }), Promise.resolve({} as any));
+      confirm.confirm.and.returnValue(of(true));
+      pickNila();
+      component.from = '2026-10-22';
+      component.to = '2026-10-23';
+      component.buildFree();
+      component.assign(component.freeUnits[0]);
+      flushMicrotasks();
+      const asked = confirm.confirm.calls.mostRecent().args[0];
+      expect(asked.confirmText).toBe('Replace those nights');
+      expect(asked.details![0].label).toBe('Dr01');
+      expect(asked.details![0].value).toContain('becomes');
+      expect(service.addStay.calls.mostRecent().args[1].replace).toEqual(['s9']);
+    }));
+
+    it('saying no to Replace changes nothing and keeps the panel open', fakeAsync(() => {
+      start();
+      service.changeStay.and.returnValue(Promise.reject({ error: { code: 'OVERLAP', message: 'x',
+        overlaps: [{ _id: 's9', unit: 'V-1', from: '2026-10-23', to: '2026-10-24', left: null, right: null }] } }));
+      confirm.confirm.and.returnValue(of(false));
+      component.openChange(nilaStay());
+      component.setScope('from');
+      component.change!.unit = 'u-V-1';
+      component.rebuildChange();
+      component.saveChange();
+      flushMicrotasks();
+      expect(confirm.confirm.calls.mostRecent().args[0].details![0].value).toContain('cancelled');
+      expect(service.changeStay).toHaveBeenCalledTimes(1);
+      expect(component.change).not.toBeNull();
+    }));
+
+    it('Add more nights starts on the first night without a bed', fakeAsync(() => {
+      start();
+      const row = component.nightRows[0];
+      row.stays = [...row.stays, { _id: 's2', unit: 'V-1', from: '2026-10-23', to: '2026-10-24' }];
+      component.allocateAnother(row);
+      expect([component.from, component.to]).toEqual(['2026-10-24', '2026-10-25']);
     }));
   });
 
