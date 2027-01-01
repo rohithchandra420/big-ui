@@ -144,8 +144,9 @@
           <p class="hx-muted" *ngIf="s.movedInAt">Moved in {{ time(s.movedInAt) }}<ng-container *ngIf="s.movedOutAt"> · moved out {{ time(s.movedOutAt) }}</ng-container></p>
           <div class="hy-acts hy-nt-acts">
             <button type="button" class="pill-btn hx-primary" *ngIf="!s.movedInAt" [disabled]="busy" (click)="move(s, 'move-in')"><mat-icon>login</mat-icon>Moved in</button>
-            <button type="button" class="pill-btn hx-primary" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-out')"><mat-icon>logout</mat-icon>Moved out</button>
+            <button type="button" class="pill-btn hx-primary" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="moveOut(s)"><mat-icon>logout</mat-icon>Moved out</button>
             <button type="button" class="pill-btn" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-in', true)"><mat-icon>undo</mat-icon>Undo Moved in</button>
+            <button type="button" class="pill-btn" *ngIf="s.movedOutAt && freeFrom(s) as day" [disabled]="busy" (click)="freeBed(s)"><mat-icon>bed</mat-icon>Free the bed from {{ short(day) }}</button>
             <button type="button" class="pill-btn" *ngIf="s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-out', true)"><mat-icon>undo</mat-icon>Undo Moved out</button>
             <button type="button" class="pill-btn" *ngIf="canChange(s)" [disabled]="busy" (click)="openChange(s)"><mat-icon>edit_calendar</mat-icon>Change stay</button>
             <button type="button" class="pill-btn" *ngIf="!s.movedInAt" [disabled]="busy" (click)="cancelStay(s)"><mat-icon>delete</mat-icon>Cancel stay</button>
@@ -164,7 +165,7 @@
                 <small>{{ day(x.from) }} → {{ day(x.to) }} morning · {{ x.nights }} night{{ x.nights === 1 ? '' : 's' }}<ng-container *ngIf="x.moved"> · {{ x.moved }}</ng-container></small>
                 <!-- Another stay than the one above: change it, or mark them out of the unit they are leaving -->
                 <div class="hy-all-acts" *ngIf="x.item && x._id !== r.stay?._id && (canChange(x.item) || x.moved === 'Moved in')">
-                  <button type="button" class="pill-btn hy-chg" *ngIf="x.moved === 'Moved in'" [disabled]="busy" (click)="move(x.item, 'move-out')"><mat-icon>logout</mat-icon>Moved out</button>
+                  <button type="button" class="pill-btn hy-chg" *ngIf="x.moved === 'Moved in'" [disabled]="busy" (click)="moveOut(x.item)"><mat-icon>logout</mat-icon>Moved out</button>
                   <button type="button" class="pill-btn hy-chg" *ngIf="canChange(x.item)" [disabled]="busy" (click)="openChange(x.item)"><mat-icon>edit_calendar</mat-icon>Change</button>
                 </div>
               </div>
@@ -456,11 +457,12 @@
 
         <div *ngIf="changeResult.length">
           <p class="section-lbl">Result</p>
-          <div class="hy-chg-res" *ngFor="let p of changeResult; trackBy: trackPiece" [class.new]="p.changed">
-            <mat-icon class="ms-fill">bed</mat-icon>
+          <div class="hy-chg-res" *ngFor="let p of changeResult; trackBy: trackPiece" [class.new]="p.changed" [class.lost]="p.lost">
+            <mat-icon class="ms-fill">{{ p.lost ? 'warning' : 'bed' }}</mat-icon>
             <span class="grow"><b>{{ p.unit }}</b><small>{{ day(p.from) }} → {{ day(p.to) }} morning · {{ p.nights }} night{{ p.nights === 1 ? '' : 's' }}</small></span>
-            <span class="hy-tag" [class.in]="p.changed">{{ p.changed ? 'Changed' : 'Stays' }}</span>
+            <span class="hy-tag" [class.in]="p.changed" [class.none]="p.lost">{{ p.lost ? 'No bed' : p.changed ? 'Changed' : 'Stays' }}</span>
           </div>
+          <p class="hy-chg-warn" *ngIf="changeLost as n">{{ n }} night{{ n === 1 ? '' : 's' }} will have no bed.</p>
         </div>
         <div class="hy-acts">
           <button type="button" class="pill-btn hx-primary" [disabled]="busy || !changeResult.length" (click)="saveChange()"><mat-icon>save</mat-icon>Save change</button>

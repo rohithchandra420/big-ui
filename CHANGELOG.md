@@ -15,6 +15,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.99.1] - 2027-01-01
+
+### Changed
+- Hospitality › Stay: Moved out with nights still booked asks "Free the bed?". Free the bed ends the stay, so someone else can have the nights left; Keep it booked only marks them out. Someone already marked out can have their bed freed later.
+- More nights in the same unit are added to the stay they already have there.
+- Change stay: a shorter stay shows which nights will have no bed.
+
+---
+
 ## [1.99.0] - 2027-01-01
 
 ### Added

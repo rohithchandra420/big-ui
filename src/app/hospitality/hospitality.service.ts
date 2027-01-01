@@ -168,8 +168,8 @@ export class HospitalityService {
   cancelStay(id: string): Promise<unknown> {
     return firstValueFrom(this.http.delete(this.url + '/stay/stays/' + id));
   }
-  moveStay(id: string, which: 'move-in' | 'move-out', undo = false): Promise<StayItem> {
-    return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays/' + id + '/' + which, { undo }));
+  moveStay(id: string, which: 'move-in' | 'move-out', undo = false, freeBed = false): Promise<StayItem> {
+    return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays/' + id + '/' + which, { undo, ...(freeBed ? { freeBed } : {}) }));
   }
 
   sendAlert(eventId: string, message: string): Promise<{ recipients: number; delivered: number }> {

@@ -5,8 +5,8 @@ import { login } from './helpers';
 test('Change stay: only some nights go to another unit; the panel fits the screen', async ({ page }, info) => {
   await login(page);
   await page.goto('/hospitality/stay');
-  // Desktop and phone share one seeded database: each run changes its own person.
-  const row = page.locator('.hy-nt-r[role="button"]', { hasText: 'D-01' }).nth(info.project.name === 'phone' ? 1 : 0);
+  // Desktop and phone share one seeded database: a changed person is no longer in D-01 tonight.
+  const row = page.locator('.hy-nt-r[role="button"]', { hasText: 'D-01' }).first();
   await expect(row).toBeVisible();
   const name = (await row.locator('.hy-nt-n b').innerText()).trim();
   await row.click();
@@ -36,4 +36,23 @@ test('Change stay: only some nights go to another unit; the panel fits the scree
   await page.goBack();
   await expect(panel.locator('.sp-title')).toHaveText(name);
   await expect(page).toHaveURL(/\/hospitality\/stay/);
+});
+
+// The last person in D-01; the change test takes the first (desktop) and the next one (phone).
+test('Moved out early: Free the bed ends the stay', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'one person in the sample data for it');
+  await login(page);
+  await page.goto('/hospitality/stay');
+  const row = page.locator('.hy-nt-r[role="button"]', { hasText: 'D-01' }).last();
+  await row.click();
+  const panel = page.locator('.sp-panel');
+  const inUnit = panel.locator('.hy-nt-stay');
+  await expect(inUnit).toContainText('D-01');
+
+  await panel.getByRole('button', { name: /Moved out$/ }).first().click();
+  const ask = page.locator('app-confirm-dialog');
+  await expect(ask).toContainText('Free the bed from the night of');
+  await page.screenshot({ path: info.outputPath('free-bed.png') });
+  await ask.getByRole('button', { name: 'Free the bed' }).click();
+  await expect(panel).toContainText('No bed on the night of');
 });

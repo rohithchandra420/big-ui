@@ -21,7 +21,10 @@ type PickMode = 'main' | 'fill';
 /** Change stay: which nights. 'from' and 'some' are both "some nights" for the server. */
 type ChangeScope = 'all' | 'from' | 'some';
 /** One line of the Change panel's Result. */
-interface ChangePiece { unit: string; from: string; to: string; nights: number; changed: boolean }
+interface ChangePiece { unit: string; from: string; to: string; nights: number; changed: boolean;
+  /** Nights of this stay that will have no bed any more. */
+  lost?: boolean;
+}
 interface StayChange {
   stay: StayItem; unitName: string; scope: ChangeScope; unit: string; from: string; to: string;
   /** First night that can go to another unit ('' = none): after moving in, never before today. */
@@ -657,12 +660,21 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
     if (!c.unit || !this.changeMade) return;
     const name = this.data.units.find(u => u._id === c.unit)?.name || '';
     const piece = (unit: string, from: string, to: string, changed: boolean): ChangePiece => ({ unit, from, to, nights: nightsBetween(from, to), changed });
+    // A shorter stay: say which nights are left without a bed (nights already over don't matter).
+    const lost = (from: string, to: string): ChangePiece[] => {
+      const first = from > this.data!.today ? from : this.data!.today;
+      return c.scope === 'all' && first < to ? [{ ...piece(c.unitName, first, to, false), lost: true }] : [];
+    };
     this.changeResult = [
+      ...lost(s.from, c.from < s.to ? c.from : s.to),
       ...(c.scope !== 'all' && c.from > s.from ? [piece(c.unitName, s.from, c.from, false)] : []),
       piece(name, c.from, c.to, true),
-      ...(c.scope !== 'all' && c.to < s.to ? [piece(c.unitName, c.to, s.to, false)] : [])
+      ...(c.scope !== 'all' && c.to < s.to ? [piece(c.unitName, c.to, s.to, false)] : []),
+      ...lost(c.to > s.from ? c.to : s.from, s.to)
     ];
   }
+  /** Nights that lose their bed with this change (0 = none). */
+  get changeLost(): number { return this.changeResult.reduce((n, p) => n + (p.lost ? p.nights : 0), 0); }
   private get changeMade(): boolean {
     const c = this.change;
     return !!c && (c.unit !== c.stay.unit || c.from !== c.stay.from || c.to !== c.stay.to);
@@ -718,6 +730,28 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
     if (p.kind !== 'staff' || p.reportedAt) return null;
     const st = joinState(p.expectedAt, null);
     return { cls: st === 'late' ? 'late' : 'expected', label: st === 'late' ? 'Expected · late, not reported' : 'Expected · not reported yet' };
+  }
+
+  /** Moved out before the last night: the day the bed can be given away from ('' = nothing left to free).
+   *  Same rule as the server: today, but a stay keeps its first night. */
+  freeFrom(s: StayItem): string {
+    if (!this.data) return '';
+    const second = plusDays(s.from, 1);
+    const day = this.data.today > second ? this.data.today : second;
+    return day < s.to ? day : '';
+  }
+
+  /** Moved out. With nights left, asks whether to free the bed; "Keep it booked" still marks them out. */
+  moveOut(s: StayItem) {
+    const from = this.freeFrom(s);
+    if (!from) { this.move(s, 'move-out'); return; }
+    this.confirm.confirm({
+      title: 'Free the Bed?', message: `${s.person.name} is booked until the morning of ${this.short(s.to)}. Free the bed from the night of ${this.short(from)}, so someone else can have it?`,
+      confirmText: 'Free the bed', cancelText: 'Keep it booked', note: 'Undo Moved out does not bring freed nights back.'
+    }).subscribe(free => free ? this.freeBed(s) : this.move(s, 'move-out'));
+  }
+  freeBed(s: StayItem) {
+    this.run(() => this.hospitality.moveStay(s._id, 'move-out', false, true), `Moved out, bed free from ${this.short(this.freeFrom(s))}`);
   }
 
   move(s: StayItem, which: 'move-in' | 'move-out', undo = false) {
