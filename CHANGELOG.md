@@ -15,6 +15,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.99.0] - 2027-01-01
+
+### Added
+- Hospitality › Stay: Change stay. Give someone another unit or other dates, move them from a night on, or send them elsewhere for only some nights. The panel offers only units with a free bed and shows the resulting stays before saving. Opens from a person on Allocate (each of their stays), from a unit's panel and from a Calendar night.
+- "All their stays": Moved out on an earlier stay they are still moved in to.
+
+### Changed
+- "Allocate another range" is now "Add more nights" and starts on their first night without a bed.
+- Allocating over nights where a staff member already has a bed shows what changes and offers "Replace those nights" instead of an error.
+
+---
+
 ## [1.98.1] - 2026-12-29
 
 ### Changed
