@@ -12,6 +12,9 @@ import { DEFAULT_ACCESS_KEY, accessKey, isAccessKey } from "./access-keys";
 import { OfflineStoreService } from "./offline/offline-store.service";
 import { ConfirmationService } from "../shared/confirm-dialog/confirmation.service";
 
+/** POST /login. mustChangePassword: nothing else works until they choose their own password. */
+export interface LoginResponse { user: any; mustChangePassword?: boolean; }
+
 @Injectable()
 export class AuthService {
     loggedIn = false;
@@ -22,6 +25,8 @@ export class AuthService {
 
     userLoggedInEmitter = new Subject<string>();
     loginErrorMessageEmitter = new Subject<string>();
+    /** Signed in with a starting password: the login page asks for a new one first, then calls completeLogin(). */
+    newPasswordNeeded = new Subject<LoginResponse>();
 
     constructor(private router: Router, private http: HttpClient, private notificationService: NotificationService,
                 private pushService: PushService, private offlineStore: OfflineStoreService,
@@ -306,26 +311,36 @@ export class AuthService {
     }
 
     logIn(loginDetails) {
-        this.http.post<{user: any}>(this.url + "/login", loginDetails)
-            .pipe(catchError(this.handleError), tap(resData => {
-                const roleName = resData.user.role?.name || resData.user.role;
-                this.handleAuthentication(resData.user._id,
-                    resData.user.name, resData.user.email,
-                    resData.user.bookingId, roleName,
-                    resData.user.ticketId, resData.user.departments || [],
-                    resData.user.permissions || []);
-            }))
+        this.http.post<LoginResponse>(this.url + "/login", loginDetails)
+            .pipe(catchError(this.handleError))
             .subscribe(response => {
-                this.loggedIn = true;
-                localStorage.setItem("IsLoggedIn", 'true');
-                this.userLoggedInEmitter.next('response.');
-                this.notificationService.openSucessSnackBar("Login Successful");
-                this.router.navigate(['']);
+                if (response.mustChangePassword) this.newPasswordNeeded.next(response);
+                else this.completeLogin(response);
             }, error => {
                 this.loggedIn = false;
                 this.notificationService.openErrorSnackBar(error);
                 this.loginErrorMessageEmitter.next(error);
             });
+    }
+
+    /** The app counts as signed in from here on. */
+    completeLogin(resData: LoginResponse, message = 'Login Successful') {
+        const roleName = resData.user.role?.name || resData.user.role;
+        this.handleAuthentication(resData.user._id,
+            resData.user.name, resData.user.email,
+            resData.user.bookingId, roleName,
+            resData.user.ticketId, resData.user.departments || [],
+            resData.user.permissions || []);
+        this.loggedIn = true;
+        localStorage.setItem("IsLoggedIn", 'true');
+        this.userLoggedInEmitter.next('response.');
+        this.notificationService.openSucessSnackBar(message);
+        this.router.navigate(['']);
+    }
+
+    /** Leaving the "choose a new password" step: ends the session on the server only. */
+    endSession() {
+        this.http.post(this.url + '/user/logout', {}).subscribe({ error: () => { } });
     }
 
     autoLogin() {

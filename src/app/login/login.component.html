@@ -8,8 +8,11 @@
       <div class="brand-name">Bloom in Green</div>
     </div>
 
+    <app-new-password *ngIf="pending" [email]="username" [current]="password"
+                      (changed)="onPasswordChanged()" (cancelled)="backToSignIn()"></app-new-password>
+
     <!-- Form -->
-    <form class="login-form" #loginForm="ngForm">
+    <form class="login-form" #loginForm="ngForm" *ngIf="!pending">
 
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Username</mat-label>

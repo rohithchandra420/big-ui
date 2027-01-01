@@ -25,6 +25,7 @@ import { AppComponent } from './app.component';
 import { HeaderComponent } from './header/header.component';
 import { HomeComponent } from './home/home.component';
 import { LoginComponent } from './login/login.component';
+import { NewPasswordComponent } from './login/new-password/new-password.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { AuthService } from './core/auth.service';
 import { AuthGuard } from './core/auth-guard.service';
@@ -167,6 +168,7 @@ LOAD_WASM().subscribe()
     AlertComponent,
     HomeComponent,
     LoginComponent,
+    NewPasswordComponent,
     DashboardComponent,
     ErrorPageComponent,
     AdminComponent,

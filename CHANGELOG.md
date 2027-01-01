@@ -15,6 +15,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.100.0] - 2027-01-01
+
+### Added
+- Admin › Users: Reset password for someone who forgot theirs. A one-time password is shown once, with Copy, and works for 24 hours. The panel says so until they choose their own.
+- Sign in: someone with a one-time or default starting password chooses their own before the app opens.
+
+### Changed
+- Admin › Users: people with a role above your own can't be edited, and roles above your own are not offered in Add, Bulk Add or Edit.
+
+### Fixed
+- Edit user shows the reason when the server refuses a change.
+
+---
+
 ## [1.99.1] - 2027-01-01
 
 ### Changed

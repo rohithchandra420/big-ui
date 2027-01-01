@@ -3,7 +3,7 @@ import { User } from '../core/user.model';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 
-import { AuthService } from '../core/auth.service';
+import { AuthService, LoginResponse } from '../core/auth.service';
 import { Subscription } from 'rxjs';
 import { NotificationService } from '../core/notification.service';
 
@@ -21,6 +21,9 @@ export class LoginComponent implements OnInit, OnDestroy {
   loginError;
   /** B-080: show / hide the password. */
   showPassword = false;
+  /** Signed in with a starting password: they choose their own before going on. */
+  pending: LoginResponse | null = null;
+  private pendingSub: Subscription;
 
 
 
@@ -35,6 +38,23 @@ export class LoginComponent implements OnInit, OnDestroy {
       this.notificationService.openErrorSnackBar(errorMessage);
       this.loginError = errorMessage;
     })
+    this.pendingSub = this.authService.newPasswordNeeded.subscribe(res => {
+      this.loginError = null;
+      this.pending = res;
+    });
+  }
+
+  onPasswordChanged() {
+    const res = this.pending;
+    this.password = '';
+    this.pending = null;
+    this.authService.completeLogin(res, 'Password changed. You are signed in.');
+  }
+
+  backToSignIn() {
+    this.password = '';
+    this.pending = null;
+    this.authService.endSession();
   }
 
   // login(): void {
@@ -69,6 +89,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.errorSub.unsubscribe();
+    this.pendingSub.unsubscribe();
   }
 
   signUp() {

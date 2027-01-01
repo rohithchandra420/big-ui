@@ -79,7 +79,7 @@ describe('UserRegisteryComponent', () => {
   const setup = async (actor: any) => {
     userSubject = new BehaviorSubject<any>(actor);
     adminSpy = jasmine.createSpyObj('AdminService', [
-      'getAllUsers', 'getRoles', 'getDepartments', 'checkDeleteUser', 'deleteUser', 'reactivateUser',
+      'getAllUsers', 'getRoles', 'getDepartments', 'checkDeleteUser', 'deleteUser', 'reactivateUser', 'resetPassword',
       'addEventStaff', 'removeEventStaff', 'bulkDeleteUsers'
     ]);
     // Mirror the backend: deactivated users only come back when asked for
@@ -490,6 +490,52 @@ describe('UserRegisteryComponent', () => {
 
       expect(adminSpy.reactivateUser).toHaveBeenCalledWith('gone');
       expect(adminSpy.getAllUsers).toHaveBeenCalled();
+    });
+  });
+
+  describe('reset password and role rank', () => {
+    const person = (role: string, over: any = {}) => ({ _id: 'x-' + role, name: 'Person ' + role, role: { name: role }, departments: [{ department: ops }], ...over });
+    const pending = { resetAt: '2027-01-01T10:00:00Z', resetBy: 'Admin One', expiresAt: '2099-01-02T10:00:00Z' };
+
+    it('is offered by role rank, never for yourself or a deactivated person', async () => {
+      await setup(adminActor);
+      expect(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(r => component.canResetPassword(person(r)))).toEqual([false, false, true, true, true]);
+      expect(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(r => component.canEditUser(person(r)))).toEqual([false, false, true, true, true]);
+      expect(component.canResetPassword(person('ADMIN', { _id: 'adm1' }))).toBeFalse();
+      expect(component.canResetPassword(person('VOL', { isActive: false }))).toBeFalse();
+    });
+
+    it('a TL never gets it', async () => {
+      await setup(tlActor);
+      expect(component.canResetPassword(person('VOL'))).toBeFalse();
+    });
+
+    it('offers only roles up to your own', async () => {
+      await setup(adminActor);
+      adminSpy.getRoles.and.returnValue(of(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(name => ({ _id: name, name }))));
+      component.loadRoles();
+      expect(component.roles.map(r => r.name)).toEqual(['ADMIN', 'TL', 'VOL']);
+    });
+
+    it('asks first, then shows the one-time password until the panel closes', async () => {
+      await setup(adminActor);
+      const vol: any = person('VOL');
+      confirmSpy.confirm.and.returnValue(of(false));
+      component.resetPassword(vol);
+      expect(adminSpy.resetPassword).not.toHaveBeenCalled();
+
+      confirmSpy.confirm.and.returnValue(of(true));
+      adminSpy.resetPassword.and.returnValue(of({ password: 'Abcd-Efg2-Hijk', passwordPending: pending }));
+      component.activeUser = vol;
+      component.panelOpen = true;
+      component.resetPassword(vol);
+      fixture.detectChanges();
+      expect(adminSpy.resetPassword).toHaveBeenCalledOnceWith('x-VOL');
+      expect(fixture.nativeElement.querySelector('.otp-code').textContent).toBe('Abcd-Efg2-Hijk');
+      expect(vol.passwordPending).toEqual(pending);
+
+      component.closePanel();
+      expect(component.oneTime).toBeNull();
     });
   });
 
