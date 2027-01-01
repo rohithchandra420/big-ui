@@ -74,6 +74,23 @@ describe('AuthService', () => {
         });
     });
 
+    describe('signing in with a starting password', () => {
+        it('asks for a new password and does not count as signed in until completeLogin', () => {
+            const needed = jasmine.createSpy('needed');
+            service.newPasswordNeeded.subscribe(needed);
+            service.logIn({ email: 'a@b.com', password: 'Abcd-Efg2-Hijk' });
+            const res = { user: { _id: '123', name: 'Test', email: 'a@b.com', role: 'VOL' }, mustChangePassword: true };
+            httpMock.expectOne(r => r.url.includes('/login')).flush(res);
+            expect(needed).toHaveBeenCalledOnceWith(res);
+            expect(service.currentUser).toBeNull();
+            expect(localStorage.getItem('IsLoggedIn')).toBeNull();
+
+            service.completeLogin(res);
+            expect(service.currentUser?.email).toBe('a@b.com');
+            expect(localStorage.getItem('IsLoggedIn')).toBe('true');
+        });
+    });
+
     describe('logOut', () => {
         beforeEach(() => {
             localStorage.setItem('IsLoggedIn', 'true');
