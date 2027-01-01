@@ -1,5 +1,6 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { PageEvent } from '@angular/material/paginator';
 import { Subject, Subscription } from 'rxjs';
@@ -23,7 +24,7 @@ import { CARD_STEP } from '../../shared/show-more/show-more.component';
 
 type ReportCard = 'sent' | 'delivered' | 'bounced' | 'failed' | 'opened';
 
-const TYPE_LABELS: Record<EmailType, string> = { ticket: 'Ticket', custom: 'Custom', test: 'Test', medical_report: 'Medical report', early_checkin: 'Early Check-In' };
+const TYPE_LABELS: Record<EmailType, string> = { ticket: 'Ticket', custom: 'Custom', test: 'Test', medical_report: 'Medical report', early_checkin: 'Early Check-In', user: 'User email' };
 const STATUS_LABELS: Record<EmailLogStatus, string> = {
   queued: 'Queued', sending: 'Sending…', sent: 'Sent', failed: 'Failed', skipped: 'Skipped'
 };
@@ -33,7 +34,7 @@ const STATUS_BADGES: Record<EmailLogStatus, string> = {
 
 // Fixed option lists — constants, never rebuilt in a getter (see the
 // *ngFor / <app-option> identity rule in CLAUDE.md).
-const TYPE_OPTIONS = (['ticket', 'custom', 'early_checkin', 'test', 'medical_report'] as EmailType[]).map(value => ({ value, label: TYPE_LABELS[value] }));
+const TYPE_OPTIONS = (['ticket', 'custom', 'user', 'early_checkin', 'test', 'medical_report'] as EmailType[]).map(value => ({ value, label: TYPE_LABELS[value] }));
 const STATUS_OPTIONS = (['queued', 'sending', 'sent', 'failed', 'skipped'] as EmailLogStatus[])
   .map(value => ({ value, label: STATUS_LABELS[value] }));
 const DELIVERY_OPTIONS: { value: EmailDeliveryFilter; label: string }[] = [
@@ -70,6 +71,9 @@ export class EmailReportComponent implements OnInit, OnDestroy {
   senderFilter = '';
   fromDate = '';
   toDate = '';
+  /** One BiG user's emails only, from ?user= (Admin › Users › See in Email Report). */
+  personFilter = '';
+  personName = 'one person';
 
   readonly typeOptions = TYPE_OPTIONS;
   readonly statusOptions = STATUS_OPTIONS;
@@ -106,10 +110,17 @@ export class EmailReportComponent implements OnInit, OnDestroy {
     private tracker: EmailBatchTrackerService,
     private sanitizer: DomSanitizer,
     private dialog: MatDialog,
-    private viewMode: ViewModeService
+    private viewMode: ViewModeService,
+    private route: ActivatedRoute,
+    private router: Router
   ) { }
 
   ngOnInit() {
+    const person = this.route.snapshot.queryParamMap.get('user') || '';
+    if (/^[a-f0-9]{24}$/i.test(person)) {
+      this.personFilter = person;
+      this.rebuildChips();
+    }
     this.subs.push(this.eventService.events.subscribe(events => this.events = events || []));
     // Search hits the server — wait for typing to pause.
     this.subs.push(this.searchChanged.pipe(debounceTime(300)).subscribe(() => this.load()));
@@ -136,6 +147,7 @@ export class EmailReportComponent implements OnInit, OnDestroy {
       delivery: this.deliveryFilter,
       event: this.eventFilter,
       sentBy: this.senderFilter,
+      user: this.personFilter,
       // Date inputs are local calendar days; "to" covers the whole day.
       from: this.fromDate ? new Date(`${this.fromDate}T00:00:00`).toISOString() : '',
       to: this.toDate ? new Date(`${this.toDate}T23:59:59.999`).toISOString() : '',
@@ -163,6 +175,8 @@ export class EmailReportComponent implements OnInit, OnDestroy {
         this.total = res.total || 0;
         this.summary = res.summary || this.summary;
         if (res.senders) this.senders = res.senders;
+        const name = this.personFilter && this.items[0]?.recipientName;
+        if (name && name !== this.personName) { this.personName = name; this.rebuildChips(); }
         this.loading = false;
       },
       error: () => {
@@ -223,6 +237,7 @@ export class EmailReportComponent implements OnInit, OnDestroy {
     const chips: AppliedChip[] = [];
     const day = (d: string) => formatDate(d, 'd MMM', 'en-US');
     const label = (list: { value: string; label: string }[], v: string) => list.find(o => o.value === v)?.label ?? v;
+    if (this.personFilter) chips.push({ id: 'person', label: `To ${this.personName}` });
     if (this.typeFilter) chips.push({ id: 'type', label: `Type: ${label(this.typeOptions, this.typeFilter)}` });
     if (this.statusFilter) chips.push({ id: 'status', label: `Send: ${label(this.statusOptions, this.statusFilter)}` });
     if (this.deliveryFilter) chips.push({ id: 'delivery', label: label(this.deliveryOptions, this.deliveryFilter) });
@@ -239,6 +254,7 @@ export class EmailReportComponent implements OnInit, OnDestroy {
 
   /** Phone toolbar: × on a chip. */
   removeChip(id: string) {
+    if (id === 'person') { this.clearPerson(); return; }
     if (id === 'type') this.typeFilter = '';
     else if (id === 'status') this.statusFilter = '';
     else if (id === 'delivery') this.deliveryFilter = '';
@@ -250,8 +266,22 @@ export class EmailReportComponent implements OnInit, OnDestroy {
     this.onFilterChange();
   }
 
+  /** Everyone's emails again; the address bar forgets the person too. */
+  clearPerson() {
+    this.forgetPerson();
+    this.onFilterChange();
+  }
+
+  private forgetPerson() {
+    if (!this.personFilter) return;
+    this.personFilter = '';
+    this.personName = 'one person';
+    this.router.navigate([], { relativeTo: this.route, queryParams: { user: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   /** Phone toolbar: Clear all (filters and sort; the search box stays). */
   clearChips() {
+    this.forgetPerson();
     this.typeFilter = '';
     this.statusFilter = '';
     this.deliveryFilter = '';
@@ -270,10 +300,11 @@ export class EmailReportComponent implements OnInit, OnDestroy {
 
   get hasFilters(): boolean {
     return !!(this.searchTerm.trim() || this.typeFilter || this.statusFilter || this.deliveryFilter
-      || this.eventFilter || this.senderFilter || this.fromDate || this.toDate);
+      || this.eventFilter || this.senderFilter || this.fromDate || this.toDate || this.personFilter);
   }
 
   clearFilters() {
+    this.forgetPerson();
     this.searchTerm = '';
     this.typeFilter = '';
     this.statusFilter = '';

@@ -248,6 +248,7 @@
           <p class="vi-ivbox-line" *ngIf="d.status === 'selected'"><mat-icon>how_to_reg</mat-icon>Selected<ng-container *ngIf="d.decision.at"> · {{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</ng-container><ng-container *ngIf="d.userName"> · login {{ d.userName }}</ng-container></p>
           <p class="vi-ivbox-line" *ngIf="d.decision.reason"><mat-icon>{{ d.status === 'rejected' ? 'block' : 'schedule' }}</mat-icon>{{ statusLabel[d.status] }} · {{ reasonLabel(d.decision.reason) }}<ng-container *ngIf="d.decision.note"> — {{ d.decision.note }}</ng-container>
             <small>{{ d.decision.at | date: 'd MMM' }} · {{ d.decision.by }}</small></p>
+          <app-user-emails *ngIf="d.status === 'selected' && d.userId" [userId]="d.userId" [name]="d.userName || d.name" [eventId]="d.event" [forApplicant]="true"></app-user-emails>
           <p class="vl-muted" *ngIf="d.status !== 'selected' && !canSelectNow">Select opens after a finished interview.</p>
           <div class="vi-acts" *ngIf="canDecideNow">
             <button type="button" class="btn-cta" [disabled]="!canSelectNow" (click)="startDecision('select')"><mat-icon>how_to_reg</mat-icon>Select</button>

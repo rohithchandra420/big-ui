@@ -2,6 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { DateTimeComponent } from '../../shared/date-time/date-time.component';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 
@@ -28,7 +29,11 @@ const page = (items: EmailLogEntry[], over: Partial<EmailLogPage> = {}): EmailLo
   ...over
 });
 
+const PERSON = '64b7f0c2a1d3e4f5a6b7c8d9';
+
 describe('EmailReportComponent', () => {
+  let routeUser: string | null = null;
+  let router: jasmine.SpyObj<Router>;
   let fixture: ComponentFixture<EmailReportComponent>;
   let component: EmailReportComponent;
   let emailSpy: jasmine.SpyObj<EmailService>;
@@ -44,6 +49,7 @@ describe('EmailReportComponent', () => {
       entry({ _id: 'e2', type: 'custom', subject: 'Gate times', delivery: { status: 'bounced', reason: 'mailbox does not exist' } }),
       entry({ _id: 'e3', status: 'failed', error: 'SMTP said no', sentAt: null })
     ])));
+    router = jasmine.createSpyObj('Router', ['navigate']);
     notifySpy = jasmine.createSpyObj('NotificationService', ['openErrorSnackBar', 'openSucessSnackBar']);
     finished$ = new Subject<EmailBatch>();
     vm = { cardsOn: false, isPhone: false, changed$: new Subject<void>(), cards: () => vm.cardsOn, modeOf: () => 'cards', setMode: () => {} };
@@ -57,7 +63,9 @@ describe('EmailReportComponent', () => {
         { provide: NotificationService, useValue: notifySpy },
         { provide: EmailBatchTrackerService, useValue: { finished$: finished$.asObservable() } },
         { provide: MatDialog, useValue: { openDialogs: [] } },
-        { provide: ViewModeService, useValue: vm }
+        { provide: ViewModeService, useValue: vm },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => routeUser } } } },
+        { provide: Router, useValue: router }
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -68,6 +76,24 @@ describe('EmailReportComponent', () => {
   });
 
   const lastQuery = () => emailSpy.getLog.calls.mostRecent().args[0]!;
+
+  it('opened from a user: only their emails, until the chip is removed', () => {
+    routeUser = PERSON;
+    fixture = TestBed.createComponent(EmailReportComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    routeUser = null;
+    expect(lastQuery().user).toBe(PERSON);
+    expect(component.hasFilters).toBeTrue();
+    expect(component.appliedChips.map(c => c.id)).toEqual(['person']);
+    component.removeChip('person');
+    expect(lastQuery().user).toBe('');
+    expect(router.navigate).toHaveBeenCalledWith([], jasmine.objectContaining({ queryParams: { user: null } }));
+  });
+
+  it('offers User email as a type', () => {
+    expect(component.typeOptions).toContain({ value: 'user', label: 'User email' });
+  });
 
   it('loads the first page, all time, on open', () => {
     expect(lastQuery()).toEqual(jasmine.objectContaining({ page: 0, pageSize: 20, from: '', to: '' }));
@@ -143,7 +169,7 @@ describe('EmailReportComponent', () => {
 
     it('keeps option lists stable between change-detection passes', () => {
       expect(component.deliveryOptions).toBe(component.deliveryOptions);
-      expect(component.typeOptions.map(o => o.value)).toEqual(['ticket', 'custom', 'early_checkin', 'test', 'medical_report']);
+      expect(component.typeOptions.map(o => o.value)).toEqual(['ticket', 'custom', 'user', 'early_checkin', 'test', 'medical_report']);
     });
 
     it('pages on the server', () => {

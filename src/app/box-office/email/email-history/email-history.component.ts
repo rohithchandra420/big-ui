@@ -6,7 +6,7 @@ import { EmailService } from '../../../core/email.service';
 import { EmailBatchTrackerService } from '../../../core/email-batch-tracker.service';
 import { deliveryBadge, deliveryLabel, deliveryProblem, deliveryStatus } from '../email-delivery.utils';
 
-const TYPE_LABELS: Record<EmailType, string> = { ticket: 'Ticket', custom: 'Custom', test: 'Test', medical_report: 'Medical report', early_checkin: 'Early Check-In' };
+const TYPE_LABELS: Record<EmailType, string> = { ticket: 'Ticket', custom: 'Custom', test: 'Test', medical_report: 'Medical report', early_checkin: 'Early Check-In', user: 'User email' };
 const STATUS_LABELS: Record<EmailLogStatus, string> = {
   queued: 'Queued', sending: 'Sending…', sent: 'Sent', failed: 'Failed', skipped: 'Skipped'
 };
@@ -18,6 +18,7 @@ const STATUS_BADGES: Record<EmailLogStatus, string> = {
  * A booking's email history, newest first (Email epic) — Bookings detail
  * panel and Booking Found. Only shown to people who can send (the history
  * endpoint uses the same access rule). Refreshes when any batch finishes.
+ * With [userId] instead: a BiG user's emails (<app-user-emails> checks who may see it).
  */
 @Component({
   selector: 'app-email-history',
@@ -27,6 +28,7 @@ const STATUS_BADGES: Record<EmailLogStatus, string> = {
 export class EmailHistoryComponent implements OnInit, OnChanges, OnDestroy {
 
   @Input() ticketId: string | null | undefined = null;
+  @Input() userId: string | null | undefined = null;
 
   canSend = false;
   loading = false;
@@ -52,20 +54,26 @@ export class EmailHistoryComponent implements OnInit, OnChanges, OnDestroy {
     this.subs.forEach(s => s.unsubscribe());
   }
 
+  get shown(): boolean {
+    return !!this.userId || this.canSend;
+  }
+
   load() {
-    if (!this.canSend || !this.ticketId) {
+    const id = this.userId || this.ticketId;
+    if (!this.shown || !id) {
       this.items = [];
       return;
     }
-    const id = this.ticketId;
+    const current = () => id === (this.userId || this.ticketId);
     this.loading = true;
-    this.emailService.getBookingHistory(id).subscribe({
+    (this.userId ? this.emailService.getUserHistory(id) : this.emailService.getBookingHistory(id)).subscribe({
       next: items => {
-        if (id !== this.ticketId) return;
+        if (!current()) return;
         this.items = items;
         this.loading = false;
       },
       error: () => {
+        if (!current()) return;
         this.items = [];
         this.loading = false;
       }

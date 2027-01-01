@@ -46,6 +46,8 @@
   <div class="tbl-container" [class.pc-mode]="isPhone">
     <div class="tbl-filters" *ngIf="!isPhone">
       <div class="filter-bar">
+        <button type="button" class="pill-btn primary" *ngIf="personFilter" (click)="clearPerson()" title="Show everyone's emails">
+          <mat-icon>person</mat-icon>To {{ personName }}<mat-icon>close</mat-icon></button>
         <input type="text" placeholder="Search recipient, email, order # or subject..."
                [(ngModel)]="searchTerm" (ngModelChange)="onSearchChange()" />
 

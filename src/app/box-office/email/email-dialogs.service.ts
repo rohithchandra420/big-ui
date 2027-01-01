@@ -9,6 +9,7 @@ import { EmailService } from '../../core/email.service';
 import { EmailBatchTrackerService } from '../../core/email-batch-tracker.service';
 import { TicketEmailDialogComponent, TicketEmailDialogData } from './ticket-email-dialog/ticket-email-dialog.component';
 import { CustomEmailDialogComponent, CustomEmailDialogData } from './custom-email-dialog/custom-email-dialog.component';
+import { EmailPerson, UserEmailDialogComponent, UserEmailDialogData, UserEmailOptions } from './user-email-dialog/user-email-dialog.component';
 import { CheckinEmailDialogComponent, CheckinEmailDialogData } from './checkin-email-dialog/checkin-email-dialog.component';
 
 /**
@@ -65,6 +66,22 @@ export class EmailDialogsService {
       }),
       tap(batch => {
         if (batch) this.tracker.track(batch, this.label('checkin', batch, tickets));
+      })
+    );
+  }
+
+  /** An email to BiG users (Admin › Users), or to people selected from Applicants (the server checks again). */
+  openUserEmail(people: EmailPerson[], options: UserEmailOptions = {}): Observable<EmailBatch | undefined> {
+    return this.emailService.getConfig(true).pipe(
+      switchMap(config => {
+        const allowed = options.forApplicant ? config.canSendApplicants : config.canSendUsers;
+        if (!allowed || !people.length) return of(undefined);
+        return this.dialog.open<UserEmailDialogComponent, UserEmailDialogData, EmailBatch>(UserEmailDialogComponent, {
+          width: '720px', maxWidth: '95vw', autoFocus: false, data: { ...options, people, config }
+        }).afterClosed();
+      }),
+      tap(batch => {
+        if (batch) this.tracker.track(batch, people.length === 1 ? `User email · ${people[0].name}` : `User emails · ${batch.total} people`);
       })
     );
   }

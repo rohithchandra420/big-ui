@@ -102,6 +102,8 @@
           <mat-icon>person_add</mat-icon>Add to {{ staffEvent?.name }}</button>
         <button type="button" class="pill-btn" *ngIf="showStaff" [disabled]="staffBusy" (click)="changeStaff(false)">
           <mat-icon>person_remove</mat-icon>Remove from {{ staffEvent?.name }}</button>
+        <button type="button" class="pill-btn" (click)="emailSelected()">
+          <mat-icon>mail</mat-icon>Email</button>
         <button type="button" class="pill-btn staff-bar-del" [disabled]="staffBusy" (click)="deleteSelected()">
           <mat-icon>delete</mat-icon>Delete</button>
       </div>
@@ -162,6 +164,7 @@
           <mat-menu #usersActions="matMenu" xPosition="before">
             <button mat-menu-item *ngIf="showStaff" (click)="changeStaff(true)"><mat-icon>person_add</mat-icon>Add to {{ staffEvent?.name }}</button>
             <button mat-menu-item *ngIf="showStaff" (click)="changeStaff(false)"><mat-icon>person_remove</mat-icon>Remove from {{ staffEvent?.name }}</button>
+            <button mat-menu-item (click)="emailSelected()"><mat-icon>mail</mat-icon>Email</button>
             <button mat-menu-item (click)="deleteSelected()"><mat-icon>delete</mat-icon>Delete</button>
             <button mat-menu-item (click)="clearPicks()"><mat-icon>close</mat-icon>Untick everyone</button>
           </mat-menu>
@@ -428,6 +431,13 @@
             <span class="detail-v">{{ activeUser.updatedAt ? (activeUser.updatedAt | date:'medium') : '—' }}</span>
           </div>
         </div>
+
+        <!-- Emails to this person: write one + history (DEV/DIR/ADMIN) -->
+        <ng-container *ngIf="isTopLevel">
+          <div class="divider"></div>
+          <app-user-emails [userId]="activeUser._id" [name]="activeUser.name" [eventId]="staffEvent?._id || ''"
+                           [canEmail]="isActive(activeUser)"></app-user-emails>
+        </ng-container>
 
         <!-- Wrist band (Hospitality H5) — for the event picked in the sidebar -->
         <ng-container *ngIf="band">
