@@ -15,6 +15,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.101.0] - 2027-01-01
+
+### Added
+- Admin › Users: Email. Write to everyone ticked, or to one person from their panel, with preview and a test copy to yourself. Each person gets their own email with their name, department or joining date filled in.
+- Templates for these emails: two ready-made texts (Volunteer confirmed, Joining details), and Save as template to keep your own for next time. DEV, DIR and ADMIN save and delete templates.
+- Applicants: Send confirmation email for a selected person, from their panel or the Decision meeting. The Volunteer Team Lead can send it too.
+- Email history on a user and on a selected applicant.
+- Email Report: new type User email, and "See in Email Report" on a user shows only their emails.
+
+---
+
 ## [1.100.0] - 2027-01-01
 
 ### Added

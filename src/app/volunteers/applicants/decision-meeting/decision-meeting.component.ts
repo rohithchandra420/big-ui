@@ -109,7 +109,8 @@ export class DecisionMeetingComponent implements OnChanges {
   onKey(ev: KeyboardEvent) {
     if (this.action) return;
     const t = ev.target as HTMLElement | null;
-    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    // Also not while writing an email: the message is a contenteditable box in a dialog.
+    if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.('[contenteditable], .cdk-overlay-container'))) return;
     if (ev.key === 'ArrowRight') this.step(1);
     if (ev.key === 'ArrowLeft') this.step(-1);
   }

@@ -78,6 +78,16 @@ describe('EmailDialogsService', () => {
     expect(dialogSpy.open).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the user email dialog by its own access rule', () => {
+    const people = [{ _id: 'u1', name: 'Mirel Voss' }];
+    config = { canSend: false, canSendUsers: false, canSendApplicants: true };
+    service.openUserEmail(people).subscribe();
+    expect(dialogSpy.open).not.toHaveBeenCalled();
+    service.openUserEmail(people, { forApplicant: true, startWith: 'volunteer-confirmed' }).subscribe();
+    expect(dialogSpy.open.calls.mostRecent().args[1]!.data).toEqual({ people, config, forApplicant: true, startWith: 'volunteer-confirmed' });
+    expect(trackerSpy.track).toHaveBeenCalledWith(batch, 'User email · Mirel Voss');
+  });
+
   it('does not track a cancelled dialog', () => {
     closeWith = undefined;
     service.openTicketEmail([ticket('a', 'Asha')]).subscribe();

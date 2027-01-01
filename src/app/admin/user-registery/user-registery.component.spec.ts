@@ -15,6 +15,7 @@ import { AppSelectComponent } from '../../shared/app-select/app-select.component
 import { AppOptionComponent } from '../../shared/app-select/app-option.component';
 import { AvatarService } from '../../core/avatar.service';
 import { EventService } from '../../core/event.service';
+import { EmailDialogsService } from '../../box-office/email/email-dialogs.service';
 import { StaffBandService } from '../../core/staff-band.service';
 import { ViewModeService } from '../../core/view-mode.service';
 
@@ -60,6 +61,7 @@ describe('UserRegisteryComponent', () => {
   let confirmSpy: jasmine.SpyObj<ConfirmationService>;
   let avatarSpy: jasmine.SpyObj<AvatarService>;
   let bandSpy: jasmine.SpyObj<StaffBandService>;
+  let emailDialogs: jasmine.SpyObj<EmailDialogsService>;
   let userSubject: BehaviorSubject<any>;
   /** Phone cards: the view-mode stub's answers (default: a desktop). */
   let cardsOn = false;
@@ -78,6 +80,8 @@ describe('UserRegisteryComponent', () => {
 
   const setup = async (actor: any) => {
     userSubject = new BehaviorSubject<any>(actor);
+    emailDialogs = jasmine.createSpyObj('EmailDialogsService', ['openUserEmail']);
+    emailDialogs.openUserEmail.and.returnValue(of(undefined));
     adminSpy = jasmine.createSpyObj('AdminService', [
       'getAllUsers', 'getRoles', 'getDepartments', 'checkDeleteUser', 'deleteUser', 'reactivateUser', 'resetPassword',
       'addEventStaff', 'removeEventStaff', 'bulkDeleteUsers'
@@ -114,6 +118,7 @@ describe('UserRegisteryComponent', () => {
         { provide: AvatarService, useValue: avatarSpy },
         { provide: EventService, useValue: { activeEvent, get currentActiveEvent() { return activeEvent.value; } } },
         { provide: StaffBandService, useValue: bandSpy },
+        { provide: EmailDialogsService, useValue: emailDialogs },
         { provide: ViewModeService, useValue: { cards: () => cardsOn, get isPhone() { return phoneOn; }, modeOf: () => 'cards', setMode: () => {} } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
@@ -743,6 +748,17 @@ describe('UserRegisteryComponent', () => {
       await setup(devActor);
       component.sort.set('name', 'asc');
       expect(component.appliedChips).toEqual([]);
+    });
+
+    it('Email writes to everyone ticked; the ticks go only when it was sent', async () => {
+      await setup(adminActor);
+      component.selectedIds = new Set(['vol1', 'vol2']);
+      component.emailSelected();
+      expect(emailDialogs.openUserEmail.calls.mostRecent().args[0]).toEqual([{ _id: 'vol1', name: 'Vol Ops' }, { _id: 'vol2', name: 'Vol Box' }]);
+      expect(component.selectedIds.size).toBe(2);
+      emailDialogs.openUserEmail.and.returnValue(of({ id: 'b1' } as any));
+      component.emailSelected();
+      expect(component.selectedIds.size).toBe(0);
     });
 
     it('25 cards at a time; a new filter starts again from 25', async () => {

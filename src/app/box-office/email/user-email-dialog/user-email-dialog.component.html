@@ -1,0 +1,96 @@
+<h2 mat-dialog-title>Email {{ toLine }}</h2>
+
+<mat-dialog-content class="email-dlg">
+  <div class="test-banner" *ngIf="safeMode">
+    <strong>Test mode</strong> — emails go <u>only</u> to the tester address below, never to the people you picked.
+  </div>
+
+  <p class="lead">Each person gets their own email. The festival banner and footer are added automatically.</p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab" [class.on]="tab === 'write'" [attr.aria-selected]="tab === 'write'"
+            (click)="tab = 'write'">Write</button>
+    <button type="button" role="tab" class="tab" [class.on]="tab === 'preview'" [attr.aria-selected]="tab === 'preview'"
+            [disabled]="!contentValid" (click)="showPreview()">Preview</button>
+  </div>
+
+  <ng-container *ngIf="tab === 'write'">
+    <div class="field">
+      <label>Start from</label>
+      <app-select [ngModel]="templateId" (ngModelChange)="pickTemplate($event)" aria-label="Start from">
+        <app-option value="">Blank email</app-option>
+        <app-option *ngFor="let t of templates; trackBy: trackTemplate" [value]="t._id">{{ t.name }}{{ t.builtIn ? ' (ready-made)' : '' }}</app-option>
+      </app-select>
+    </div>
+
+    <div class="field">
+      <label for="ue-subject">Subject *</label>
+      <input id="ue-subject" #subjectInput type="text" [(ngModel)]="subject" maxlength="200"
+             placeholder="e.g. Your shifts at {event}" (focus)="focus('subject')">
+    </div>
+
+    <div class="ph-row">
+      <span class="ph-label">Insert:</span>
+      <button type="button" class="ph-chip" *ngFor="let p of placeholders"
+              (mousedown)="$event.preventDefault()" (click)="insertPlaceholder(p)">{{ '{' + p + '}' }}</button>
+    </div>
+
+    <div (focusin)="focus('body')">
+      <app-rich-text-editor [value]="bodyHtml" (valueChange)="bodyHtml = $event"
+                            placeholder="Write your message…"></app-rich-text-editor>
+    </div>
+
+    <div class="tpl-row" *ngIf="canManageTemplates && !naming">
+      <button type="button" class="pill-btn" [disabled]="!contentValid || templateBusy" (click)="startNaming()"><mat-icon>bookmark_add</mat-icon>Save as template</button>
+      <ng-container *ngIf="saved as t">
+        <button type="button" class="pill-btn" *ngIf="changed" [disabled]="!contentValid || templateBusy" (click)="saveChanges()"><mat-icon>save</mat-icon>Save changes to "{{ t.name }}"</button>
+        <button type="button" class="pill-btn tpl-del" [disabled]="templateBusy" (click)="deleteSaved()"><mat-icon>delete</mat-icon>Delete template</button>
+      </ng-container>
+    </div>
+    <div class="tpl-name" *ngIf="naming">
+      <div class="field">
+        <label for="ue-tpl">Template name *</label>
+        <input id="ue-tpl" type="text" [(ngModel)]="templateName" [maxlength]="nameMax" placeholder="e.g. Shift reminder" (keyup.enter)="saveAsNew()">
+      </div>
+      <div class="tpl-row">
+        <button type="button" class="pill-btn" (click)="naming = false">Cancel</button>
+        <button type="button" class="pill-btn primary" [disabled]="!nameValid || !contentValid || templateBusy" (click)="saveAsNew()">Save template</button>
+      </div>
+    </div>
+    <div class="field-error" *ngIf="templateError">{{ templateError }}</div>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'preview'">
+    <div class="preview-meta" *ngIf="previewSubject">
+      <div><span class="pm-l">To</span> {{ previewTo }}<span class="pm-hint" *ngIf="recipientCount > 1"> (first selected person)</span></div>
+      <div><span class="pm-l">Subject</span> {{ previewSubject }}</div>
+    </div>
+    <div class="preview-loading" *ngIf="previewing">Building preview…</div>
+    <iframe class="preview-frame" *ngIf="previewHtml" [srcdoc]="previewHtml" sandbox="" title="Email preview"></iframe>
+  </ng-container>
+
+  <div class="field" *ngIf="safeMode">
+    <label for="ue-tester">Tester email *</label>
+    <input id="ue-tester" type="email" [(ngModel)]="tester" placeholder="you@example.com" autocomplete="email">
+    <div class="field-error" *ngIf="tester && !testerValid">Enter a valid email address.</div>
+  </div>
+
+  <div class="quota" *ngIf="remaining !== null">
+    {{ remaining }} of {{ data.config.dailyCap }} emails left in the next 24 hours (shared with ticket emails).
+  </div>
+  <div class="warn-banner" *ngIf="overCap">
+    That's more than today's allowance — select fewer people or try again later.
+  </div>
+  <div class="field-error" *ngIf="error">{{ error }}</div>
+</mat-dialog-content>
+
+<mat-dialog-actions class="email-actions">
+  <button class="btn-ghost" (click)="cancel()">Cancel</button>
+  <button class="btn-ghost" (click)="sendTest()" [disabled]="testing || !contentValid"
+          title="Sends one copy to your own email address">
+    {{ testing ? 'Sending test…' : 'Send test to me' }}
+  </button>
+  <button class="btn-cta" (click)="send()" [disabled]="!canSend">
+    {{ sending ? 'Starting…' : 'Send to ' + toLine }}
+  </button>
+</mat-dialog-actions>

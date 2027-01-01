@@ -13,6 +13,7 @@ import { ConfirmationService } from '../../shared/confirm-dialog/confirmation.se
 import { ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { AvatarService } from '../../core/avatar.service';
 import { EventService } from '../../core/event.service';
+import { EmailDialogsService } from '../../box-office/email/email-dialogs.service';
 import { StaffBandInfo, StaffBandService } from '../../core/staff-band.service';
 import { JOIN_STATE_LABEL, JoinState, inDayRange, joinState } from '../../core/join-time';
 import { ReportedChange } from '../../shared/reported/reported.component';
@@ -108,7 +109,8 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
     private avatarService: AvatarService,
     private eventService: EventService,
     private staffBands: StaffBandService,
-    private viewMode: ViewModeService
+    private viewMode: ViewModeService,
+    private emailDialogs: EmailDialogsService
   ) { }
 
   // ── Role checks ──────────────────────────────────────────
@@ -627,6 +629,14 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
 
   clearPicks() {
     this.selectedIds.clear();
+  }
+
+  /** Writes one email to everyone ticked; the ticks stay when it is cancelled. */
+  emailSelected() {
+    const people = this.users.filter(u => this.selectedIds.has(u._id)).map(u => ({ _id: u._id, name: u.name }));
+    if (!people.length || !this.isTopLevel) return;
+    this.emailDialogs.openUserEmail(people, { eventId: this.eventService.currentActiveEvent?._id })
+      .subscribe(batch => { if (batch) this.clearPicks(); });
   }
 
   /** Adds (or removes) people on the sidebar event's staff list. */

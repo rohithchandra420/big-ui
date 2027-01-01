@@ -1,13 +1,13 @@
-<ng-container *ngIf="canSend">
+<ng-container *ngIf="shown">
   <div class="section-lbl">Email history</div>
 
-  <div class="eh-empty" *ngIf="!loading && !items.length">No emails sent for this booking yet.</div>
+  <div class="eh-empty" *ngIf="!loading && !items.length">{{ userId ? 'No emails sent to them yet.' : 'No emails sent for this booking yet.' }}</div>
   <div class="eh-empty" *ngIf="loading && !items.length">Loading…</div>
 
   <ul class="eh-list" *ngIf="items.length">
     <li class="eh-item" *ngFor="let e of items; trackBy: trackById">
       <div class="eh-top">
-        <span class="badge bb">{{ typeLabel(e) }}</span>
+        <span class="badge bb" *ngIf="!userId">{{ typeLabel(e) }}</span>
         <span class="eh-subject" [attr.title]="e.subject">{{ e.subject || '(no subject yet)' }}</span>
         <span class="badge" [ngClass]="statusBadge(e)" [data-tooltip]="problem(e)">{{ statusLabel(e) }}</span>
       </div>

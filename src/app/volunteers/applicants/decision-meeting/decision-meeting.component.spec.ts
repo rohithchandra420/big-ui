@@ -51,6 +51,18 @@ describe('DecisionMeetingComponent', () => {
     expect(c.queue.map(r => r._id)).toEqual(['d']);
   }));
 
+  it('arrow keys do not step while writing in a dialog', fakeAsync(() => {
+    setRows([row('a', 1, 'interviewed'), row('c', 3, 'interviewed')]);
+    const overlay = document.createElement('div');
+    overlay.className = 'cdk-overlay-container';
+    const box = document.createElement('div');
+    overlay.appendChild(box);
+    c.onKey({ key: 'ArrowRight', target: box } as any); flushMicrotasks();
+    expect(c.currentId).toBe('a');
+    c.onKey({ key: 'ArrowRight', target: document.body } as any); flushMicrotasks();
+    expect(c.currentId).toBe('c');
+  }));
+
   it('after a decision moves on to the next person once the rows reload', fakeAsync(() => {
     setRows([row('a', 1, 'interviewed'), row('c', 3, 'interviewed'), row('e', 5, 'interviewed')]);
     c.go('c'); flushMicrotasks();

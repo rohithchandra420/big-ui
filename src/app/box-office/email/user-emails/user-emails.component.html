@@ -1,0 +1,8 @@
+<div class="ue" *ngIf="allowed">
+  <div class="ue-head">
+    <button type="button" class="pill-btn primary" *ngIf="canEmail" (click)="write()">
+      <mat-icon>mail</mat-icon>{{ forApplicant ? 'Send confirmation email' : 'Write an email' }}</button>
+    <a class="ue-report" *ngIf="config?.canViewReport" routerLink="/admin/email-report" [queryParams]="{ user: userId }">See in Email Report</a>
+  </div>
+  <app-email-history [userId]="userId"></app-email-history>
+</div>
