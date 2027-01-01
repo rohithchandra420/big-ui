@@ -6,7 +6,7 @@ import { OfflineQueueService } from '../core/offline/offline-queue.service';
 import { QueuedOp } from '../core/offline/offline-store.service';
 import { DeskList, PendingDeskAction } from './desk-offline';
 import { environment } from '../../environments/environment';
-import { DeskDecision, DeskExpected, DeskGuestHit, MealKey, DeskPerson, DeskState, Guest, GuestOutcome, GuestPass, FiguresInput, MealDay, MealRef, MessDay, MessReport, MessSetup, MessSetupInput, PassCard, PassInput, ScanOutcome, ServedRow, StayItem, StayOverview, StayPerson, StayNightTable, StayTypeItem, UnitInput, Gender } from './hospitality.model';
+import { DeskDecision, DeskExpected, DeskGuestHit, MealKey, DeskPerson, DeskState, Guest, GuestOutcome, GuestPass, FiguresInput, MealDay, MealRef, MessDay, MessReport, MessSetup, MessSetupInput, PassCard, PassInput, ScanOutcome, ServedRow, StayChangeInput, StayItem, StayOverview, StayPerson, StayNightTable, StayTypeItem, UnitInput, Gender } from './hospitality.model';
 
 /** Hospitality (H1): the mess plan, the day's meals, kitchen count and alerts. */
 @Injectable({ providedIn: 'root' })
@@ -155,17 +155,21 @@ export class HospitalityService {
   getStayNight(eventId: string, date: string): Promise<StayNightTable> {
     return firstValueFrom(this.http.get<StayNightTable>(this.url + '/stay/night', { params: { event: eventId, date } }));
   }
-  addStay(eventId: string, data: { unit: string; kind: 'staff' | 'guest'; person: string; from: string; to: string; gender?: Gender | null; people?: number; confirmGender?: boolean; note?: string }): Promise<StayItem> {
+  addStay(eventId: string, data: { unit: string; kind: 'staff' | 'guest'; person: string; from: string; to: string; gender?: Gender | null; people?: number; confirmGender?: boolean; replace?: string[]; note?: string }): Promise<StayItem> {
     return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays', { event: eventId, ...data }));
   }
   updateStay(id: string, data: { unit?: string; from?: string; to?: string; confirmGender?: boolean; note?: string }): Promise<StayItem> {
     return firstValueFrom(this.http.patch<StayItem>(this.url + '/stay/stays/' + id, data));
   }
+  /** Change stay: another unit, other dates, or only some nights in another unit. */
+  changeStay(id: string, data: StayChangeInput): Promise<StayItem> {
+    return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays/' + id + '/change', data));
+  }
   cancelStay(id: string): Promise<unknown> {
     return firstValueFrom(this.http.delete(this.url + '/stay/stays/' + id));
   }
-  moveStay(id: string, which: 'move-in' | 'move-out', undo = false): Promise<StayItem> {
-    return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays/' + id + '/' + which, { undo }));
+  moveStay(id: string, which: 'move-in' | 'move-out', undo = false, freeBed = false): Promise<StayItem> {
+    return firstValueFrom(this.http.post<StayItem>(this.url + '/stay/stays/' + id + '/' + which, { undo, ...(freeBed ? { freeBed } : {}) }));
   }
 
   sendAlert(eventId: string, message: string): Promise<{ recipients: number; delivered: number }> {

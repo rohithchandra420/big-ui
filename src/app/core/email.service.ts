@@ -7,7 +7,7 @@ import { environment } from 'src/environments/environment.development';
 import { AuthService } from './auth.service';
 import {
   CustomEmailContent, EmailBatch, EmailConfig, EmailLogEntry, EmailLogPage, EmailLogQuery,
-  EmailPreview, TicketEmailMode, CheckinEmailMode
+  EmailPreview, EmailTemplate, EmailTemplateContent, TicketEmailMode, CheckinEmailMode, UserEmailContent
 } from '../models/email.model';
 
 /**
@@ -70,6 +70,42 @@ export class EmailService {
 
   preview(kind: EmailKind, ticketId: string, content?: CustomEmailContent | { days: number }): Observable<EmailPreview> {
     return this.http.post<EmailPreview>(`${this.url}/emails/preview`, { kind, ticketId, ...(content || {}) });
+  }
+
+  // ── Emails to BiG users (ui 1.101.0) ────────────────────
+
+  /** `forApplicant`: about a volunteer application (shown to the Volunteer TL too). */
+  sendUserEmails(userIds: string[], content: UserEmailContent, forApplicant: boolean, testRecipient?: string): Observable<EmailBatch> {
+    return this.http.post<EmailBatch>(`${this.url}/emails/users`, { userIds, ...content, forApplicant, testRecipient })
+      .pipe(tap(() => this.clearConfig()));
+  }
+
+  sendUserTest(userId: string, content: UserEmailContent): Observable<{ to: string }> {
+    return this.http.post<{ to: string }>(`${this.url}/emails/test`, { kind: 'user', userId, ...content })
+      .pipe(tap(() => this.clearConfig()));
+  }
+
+  previewUser(userId: string, content: UserEmailContent): Observable<EmailPreview> {
+    return this.http.post<EmailPreview>(`${this.url}/emails/preview`, { kind: 'user', userId, ...content });
+  }
+
+  getUserHistory(userId: string): Observable<EmailLogEntry[]> {
+    return this.http.get<EmailLogEntry[]>(`${this.url}/emails/user/${userId}`);
+  }
+
+  getTemplates(): Observable<EmailTemplate[]> {
+    return this.http.get<EmailTemplate[]>(`${this.url}/emails/templates`);
+  }
+
+  /** Saves a new template, or changes the one with `id`. */
+  saveTemplate(content: EmailTemplateContent, id?: string): Observable<EmailTemplate> {
+    return id
+      ? this.http.patch<EmailTemplate>(`${this.url}/emails/templates/${id}`, content)
+      : this.http.post<EmailTemplate>(`${this.url}/emails/templates`, content);
+  }
+
+  deleteTemplate(id: string): Observable<unknown> {
+    return this.http.delete(`${this.url}/emails/templates/${id}`);
   }
 
   getBatch(id: string): Observable<EmailBatch> {

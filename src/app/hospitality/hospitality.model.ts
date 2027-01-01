@@ -315,6 +315,15 @@ export interface UnitInput {
   notes?: string;
 }
 
+/** Change stay: one of the person's own stays in the way (the 409 OVERLAP answer), and what is left of it after replacing. */
+export interface StayOverlap {
+  _id: string; unit: string; from: string; to: string;
+  left: { from: string; to: string } | null;
+  right: { from: string; to: string } | null;
+}
+/** all = the whole stay becomes this unit and these dates; some = only these nights go to another unit. */
+export interface StayChangeInput { nights: 'all' | 'some'; unit: string; from: string; to: string; replace?: string[]; confirmGender?: boolean; }
+
 /** B-021 (Joining Time, 1.65.0): one row of the Allocate tab's night table. */
 export type StayNightStatus = 'none' | 'booked' | 'in' | 'out';
 export interface StayNightRow extends StayPerson {

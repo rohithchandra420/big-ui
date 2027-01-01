@@ -19,7 +19,7 @@ describe('EmailHistoryComponent', () => {
   let finished$: Subject<EmailBatch>;
 
   const setup = async (canSend: boolean) => {
-    emailSpy = jasmine.createSpyObj('EmailService', ['canSend', 'getBookingHistory']);
+    emailSpy = jasmine.createSpyObj('EmailService', ['canSend', 'getBookingHistory', 'getUserHistory']);
     emailSpy.canSend.and.returnValue(of(canSend));
     emailSpy.getBookingHistory.and.returnValue(of([
       entry(),
@@ -96,6 +96,17 @@ describe('EmailHistoryComponent', () => {
     await setup(false);
     expect(emailSpy.getBookingHistory).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent.trim()).toBe('');
+  });
+
+  it('with a user id shows that user\'s emails, whoever can send booking emails', async () => {
+    await setup(false);
+    emailSpy.getUserHistory.and.returnValue(of([entry({ type: 'user', subject: 'You are in' })]));
+    component.ticketId = null;
+    component.userId = 'u1';
+    component.ngOnChanges();
+    fixture.detectChanges();
+    expect(emailSpy.getUserHistory).toHaveBeenCalledWith('u1');
+    expect(fixture.nativeElement.textContent).toContain('You are in');
   });
 
   it('reloads when a send finishes', async () => {

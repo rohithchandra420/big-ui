@@ -18,16 +18,21 @@ export const PASSWORD_RULES: { key: string; label: string; ok: (v: string) => bo
   { key: 'symbol', label: 'A symbol, like ! @ # $', ok: v => SYMBOL.test(v) },
 ];
 
-const strongPassword = (c: AbstractControl): ValidationErrors | null => {
+export const strongPassword = (c: AbstractControl): ValidationErrors | null => {
   const v = String(c.value ?? '');
   if (!v) return null;   // "required" covers it
   if (v !== v.trim()) return { edgeSpace: true };
   return PASSWORD_RULES.every(r => r.ok(v)) ? null : { weak: true };
 };
 
-const newPasswordsMatch = (g: AbstractControl): ValidationErrors | null => {
+export const newPasswordsMatch = (g: AbstractControl): ValidationErrors | null => {
   const next = g.get('next')?.value, confirm = g.get('confirm')?.value;
   return confirm && next !== confirm ? { mismatch: true } : null;
+};
+
+export const NEW_PASSWORD_MESSAGES = {
+  edgeSpace: 'Password cannot start or end with a space',
+  weak: 'Password does not meet every rule below',
 };
 
 /**
@@ -43,10 +48,7 @@ export class ChangePasswordComponent implements OnChanges {
   @Output() closed = new EventEmitter<void>();
 
   readonly rules = PASSWORD_RULES;
-  readonly nextMessages = {
-    edgeSpace: 'Password cannot start or end with a space',
-    weak: 'Password does not meet every rule below',
-  };
+  readonly nextMessages = NEW_PASSWORD_MESSAGES;
 
   form = this.fb.nonNullable.group({
     current: ['', [Validators.required, Validators.maxLength(128)]],

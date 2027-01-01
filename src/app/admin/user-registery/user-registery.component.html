@@ -102,6 +102,8 @@
           <mat-icon>person_add</mat-icon>Add to {{ staffEvent?.name }}</button>
         <button type="button" class="pill-btn" *ngIf="showStaff" [disabled]="staffBusy" (click)="changeStaff(false)">
           <mat-icon>person_remove</mat-icon>Remove from {{ staffEvent?.name }}</button>
+        <button type="button" class="pill-btn" (click)="emailSelected()">
+          <mat-icon>mail</mat-icon>Email</button>
         <button type="button" class="pill-btn staff-bar-del" [disabled]="staffBusy" (click)="deleteSelected()">
           <mat-icon>delete</mat-icon>Delete</button>
       </div>
@@ -162,6 +164,7 @@
           <mat-menu #usersActions="matMenu" xPosition="before">
             <button mat-menu-item *ngIf="showStaff" (click)="changeStaff(true)"><mat-icon>person_add</mat-icon>Add to {{ staffEvent?.name }}</button>
             <button mat-menu-item *ngIf="showStaff" (click)="changeStaff(false)"><mat-icon>person_remove</mat-icon>Remove from {{ staffEvent?.name }}</button>
+            <button mat-menu-item (click)="emailSelected()"><mat-icon>mail</mat-icon>Email</button>
             <button mat-menu-item (click)="deleteSelected()"><mat-icon>delete</mat-icon>Delete</button>
             <button mat-menu-item (click)="clearPicks()"><mat-icon>close</mat-icon>Untick everyone</button>
           </mat-menu>
@@ -357,6 +360,17 @@
           This user can't log in and is hidden from every user list. Their records are kept.
         </div>
 
+        <!-- Reset password: the one-time password, shown once -->
+        <section class="otp-card" *ngIf="oneTime && oneTime.userId === activeUser._id" role="status" aria-label="One-time password">
+          <div class="otp-head"><mat-icon>key</mat-icon>One-time password</div>
+          <div class="otp-row">
+            <code class="otp-code">{{ oneTime.password }}</code>
+            <button type="button" class="pill-btn" (click)="copyOneTime()"><mat-icon>content_copy</mat-icon>Copy</button>
+          </div>
+          <p class="otp-note">Pass it on to {{ activeUser.name }} now. It is not shown again once you close this panel.
+            Works until {{ oneTime.expiresAt | date:'d MMM, h:mm a' }}.</p>
+        </section>
+
         <div class="pay-summary">
           <div class="pay-box">
             <div class="pay-l">Home Department</div>
@@ -401,6 +415,13 @@
             <span class="detail-l">Phone</span>
             <span class="detail-v">{{ activeUser.phone || '—' }}</span>
           </div>
+          <div class="detail-row" *ngIf="activeUser.passwordPending as p">
+            <span class="detail-l">Password</span>
+            <span class="detail-v">
+              {{ passwordExpired(p) ? 'One-time password expired, reset it again' : 'Not chosen by them yet' }}
+              <small class="otp-by" *ngIf="p.resetAt">Reset{{ p.resetBy ? ' by ' + p.resetBy : '' }} on {{ p.resetAt | date:'d MMM, h:mm a' }}</small>
+            </span>
+          </div>
           <div class="detail-row">
             <span class="detail-l">Account Created</span>
             <span class="detail-v">{{ activeUser.createdAt ? (activeUser.createdAt | date:'medium') : '—' }}</span>
@@ -410,6 +431,13 @@
             <span class="detail-v">{{ activeUser.updatedAt ? (activeUser.updatedAt | date:'medium') : '—' }}</span>
           </div>
         </div>
+
+        <!-- Emails to this person: write one + history (DEV/DIR/ADMIN) -->
+        <ng-container *ngIf="isTopLevel">
+          <div class="divider"></div>
+          <app-user-emails [userId]="activeUser._id" [name]="activeUser.name" [eventId]="staffEvent?._id || ''"
+                           [canEmail]="isActive(activeUser)"></app-user-emails>
+        </ng-container>
 
         <!-- Wrist band (Hospitality H5) — for the event picked in the sidebar -->
         <ng-container *ngIf="band">
@@ -454,6 +482,8 @@
         <button class="btn-ghost" (click)="closePanel()">Close</button>
         <button class="btn-danger" *ngIf="canDeleteUser(activeUser)"
                 [disabled]="removing" (click)="deleteUser(activeUser)">Delete</button>
+        <button class="btn-ghost" *ngIf="canResetPassword(activeUser)"
+                [disabled]="resetting" (click)="resetPassword(activeUser)">{{ resetting ? 'Resetting…' : 'Reset password' }}</button>
         <button class="btn-cta" *ngIf="canReactivateUser(activeUser)"
                 [disabled]="removing" (click)="reactivateUser(activeUser)">Reactivate</button>
         <button class="btn-cta" *ngIf="canEditUser(activeUser)" (click)="startEdit()">Edit</button>

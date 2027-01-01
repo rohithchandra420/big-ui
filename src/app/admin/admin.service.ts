@@ -104,6 +104,9 @@ export interface UserDeleteCheck {
   eventsCreatedCount: number;
 }
 
+/** They still have a starting password (only top roles are told). No dates = Applicant Select's default one. */
+export interface PasswordPending { resetAt?: string; resetBy?: string; expiresAt?: string; }
+
 @Injectable({ providedIn: 'root' })
 export class AdminService {
 
@@ -203,6 +206,11 @@ export class AdminService {
 
     reactivateUser(userId: string) {
         return this.http.patch<any>(this.url + '/reactivateUser/' + userId, {});
+    }
+
+    /** Forgotten password: the one-time password comes back once and is never shown again. */
+    resetPassword(userId: string) {
+        return this.http.post<{ password: string; passwordPending: PasswordPending }>(this.url + '/users/' + userId + '/reset-password', {});
     }
 
     // Admin › Public Page (PUBLIC_HOME_CONTEXT.md, PH1)

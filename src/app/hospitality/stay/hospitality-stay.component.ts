@@ -6,7 +6,7 @@ import { ConfirmationService } from '../../shared/confirm-dialog/confirmation.se
 import { EventItem } from '../../models/event.model';
 import { localDate } from '../../workshops/planner.utils';
 import { HospitalityService } from '../hospitality.service';
-import { GENDERS, Gender, StayItem, StayNightRow, StayNightStatus, StayOverview, StayPerson, StayTypeItem, StayUnitItem } from '../hospitality.model';
+import { GENDERS, Gender, StayItem, StayNightRow, StayNightStatus, StayOverlap, StayOverview, StayPerson, StayTypeItem, StayUnitItem } from '../hospitality.model';
 import { joinState } from '../../core/join-time';
 
 type Tab = 'units' | 'allocate' | 'calendar';
@@ -18,6 +18,18 @@ type NoBed = { _id: string; name: string; gender?: Gender | null; detail: string
 interface CellView { unit: StayUnitItem; date: string; who: StayItem[]; free: number }
 /** Where a picked person goes: the Allocate panel as it is, or locked to one unit and night ("Fill a vacant bed"). */
 type PickMode = 'main' | 'fill';
+/** Change stay: which nights. 'from' and 'some' are both "some nights" for the server. */
+type ChangeScope = 'all' | 'from' | 'some';
+/** One line of the Change panel's Result. */
+interface ChangePiece { unit: string; from: string; to: string; nights: number; changed: boolean;
+  /** Nights of this stay that will have no bed any more. */
+  lost?: boolean;
+}
+interface StayChange {
+  stay: StayItem; unitName: string; scope: ChangeScope; unit: string; from: string; to: string;
+  /** First night that can go to another unit ('' = none): after moving in, never before today. */
+  firstChange: string;
+}
 /** Calendar windows (B-012). */
 export const CAL_RANGES = [7, 14, 30];
 
@@ -31,7 +43,8 @@ const plusDays = (d: string, n: number) => localDate(new Date(new Date(d + 'T00:
  * HospitalityGuard; the server checks every rule (beds per night,
  * availability, overlaps, gender). 1.63.0: allocating happens in a slide
  * panel — from a search, the "No bed" list, a unit's details or a calendar
- * night ("Fill a vacant bed", locked to that unit).
+ * night ("Fill a vacant bed", locked to that unit). 1.99.0: Change stay
+ * (unit, dates or only some nights) from a person, a unit or a calendar night.
  */
 @Component({
   selector: 'app-hospitality-stay',
@@ -375,22 +388,33 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
    */
   buildFree() {
     this.freeUnits = [];
-    if (!this.data || !this.person || !this.from || !this.to || this.to <= this.from) return;
-    const out: FreeUnit[] = [];
+    const p = this.person;
+    if (!this.data || !p || !this.from || !this.to || this.to <= this.from) return;
     const q = this.freeQ.trim().toLowerCase();
-    for (const u of this.data.units) {
-      if (this.lockUnit && u._id !== this.lockUnit) continue;
-      if (!this.lockUnit && this.freeType && u.type?._id !== this.freeType) continue;
-      if (!this.lockUnit && q && ![u.name, u.type?.name, u.area?.name].some(x => (x || '').toLowerCase().includes(q))) continue;
-      const nights = u.nights.filter(n => n.date >= this.from && n.date < this.to);
-      const wanted = Math.round((Date.parse(this.to) - Date.parse(this.from)) / DAY);
+    const units = this.data.units.filter(u => this.lockUnit ? u._id === this.lockUnit
+      : (!this.freeType || u.type?._id === this.freeType) &&
+        (!q || [u.name, u.type?.name, u.area?.name].some(x => (x || '').toLowerCase().includes(q))));
+    this.freeUnits = this.withRoom(units, this.from, this.to, this.groupSize, this.gender, s => this.isOwn(s, p.kind, p._id));
+  }
+
+  /** A staff member's own stays: they are replaced, so their bed doesn't count against them. Guests can hold several. */
+  private isOwn(s: StayItem, kind: string, id: string): boolean { return kind === 'staff' && s.person.kind === 'staff' && s.person._id === id; }
+
+  /** Units open and with `people` beds free on every night of from..to, leaving out the stays being changed. */
+  private withRoom(units: StayUnitItem[], from: string, to: string, people: number, gender: Gender | '', leaveOut: (s: StayItem) => boolean): FreeUnit[] {
+    const out: FreeUnit[] = [];
+    const wanted = nightsBetween(from, to);
+    for (const u of units) {
+      const nights = u.nights.filter(n => n.date >= from && n.date < to);
       if (nights.length < wanted || nights.some(n => !n.open)) continue;
-      const free = Math.min(...nights.map(n => u.beds - n.taken));
-      if (free < this.groupSize) continue;
-      const mixed = !!this.gender && u.stays.some(s => s.from < this.to && s.to > this.from && s.gender !== this.gender);
+      const mine = u.stays.filter(leaveOut);
+      const free = Math.min(...nights.map(n => u.beds - n.taken +
+        mine.filter(s => s.from <= n.date && s.to > n.date).reduce((b, s) => b + (s.people || 1), 0)));
+      if (free < people) continue;
+      const mixed = !!gender && u.stays.some(s => !mine.includes(s) && s.from < to && s.to > from && s.gender !== gender);
       out.push({ unit: u, free, mixed });
     }
-    this.freeUnits = out;
+    return out;
   }
 
   /** The Allocate panel's unit filters: Type (starts from the page's) and a search. */
@@ -426,13 +450,13 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
     this.load();
   }
 
-  async assign(f: FreeUnit, confirmGender = false) {
+  async assign(f: FreeUnit, confirmGender = false, replace: string[] = []) {
     const p = this.person;
     if (!p || !this.event || this.busy) return;
     if (!this.gender) { this.notify.openErrorSnackBar('Pick their gender first'); return; }
     this.busy = true;
     try {
-      await this.hospitality.addStay(this.event._id, { unit: f.unit._id, kind: p.kind, person: p._id, from: this.from, to: this.to, gender: this.gender, people: this.groupSize, confirmGender });
+      await this.hospitality.addStay(this.event._id, { unit: f.unit._id, kind: p.kind, person: p._id, from: this.from, to: this.to, gender: this.gender, people: this.groupSize, confirmGender, ...(replace.length ? { replace } : {}) });
       this.notify.openSucessSnackBar(`${p.name}${this.groupSize > 1 ? ` (${this.groupSize} people)` : ''} → ${f.unit.name}, ${this.short(this.from)} to ${this.short(this.to)}`);
       this.closeAllocate();
       this.resetPicker();
@@ -441,7 +465,12 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
       if (err?.error?.code === 'GENDER_MISMATCH') {
         this.busy = false;
         this.confirm.confirm({ title: 'Different Gender', message: err.error.message, confirmText: 'Allocate anyway' })
-          .subscribe(ok => { if (ok) this.assign(f, true); });
+          .subscribe(ok => { if (ok) this.assign(f, true, replace); });
+        return;
+      }
+      if (err?.error?.code === 'OVERLAP' && err.error.overlaps?.length) {
+        this.busy = false;
+        this.askReplace(p.name, f.unit.name, this.from, this.to, err.error.overlaps, ids => this.assign(f, confirmGender, ids));
         return;
       }
       this.notify.openErrorSnackBar(err?.error?.message || err?.error?.errors?.[0]?.msg || 'Could not allocate.');
@@ -512,7 +541,7 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
         const k = known.get(x._id);
         const when: StayHistoryItem['when'] = x.to <= this.statsNight ? 'past' : x.from <= this.statsNight ? 'now' : 'next';
         return {
-          _id: x._id, unit: x.unit, from: x.from, to: x.to, nights: nightsBetween(x.from, x.to), when,
+          _id: x._id, unit: x.unit, from: x.from, to: x.to, nights: nightsBetween(x.from, x.to), when, item: k || null,
           moved: k?.movedOutAt ? 'Moved out' : k?.movedInAt ? 'Moved in' : '', people: k?.people || 1
         };
       });
@@ -523,11 +552,177 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
   allNights(r: StayNightRow): number { return this.allStays(r).reduce((n, x) => n + x.nights, 0); }
   readonly whenLabel: Record<StayHistoryItem['when'], string> = { now: 'This night', next: 'Upcoming', past: 'Past' };
 
-  /** From the stay panel: another range for the same person (starts the morning this stay ends). */
+  /** From the stay panel: more nights for the same person, from their first night without a bed after this stay. */
   allocateAnother(r: StayNightRow) {
-    const from = r.stay?.to || this.statsNight;
+    let from = r.stay?.to || this.statsNight;
+    for (let next = r.stays.find(s => s.from <= from && s.to > from); next; next = r.stays.find(s => s.from <= from && s.to > from)) from = next.to;
     this.closeStay();
     this.pick(r, { from, to: plusDays(from, 1) });
+  }
+
+  // ── Change stay (1.99.0) ─────────────────────────────────
+  change: StayChange | null = null;
+  /** Units with room for the picked nights (stored for the *ngFor), and the stays that will result. */
+  changeUnits: { _id: string; label: string }[] = [];
+  changeResult: ChangePiece[] = [];
+  /** The panel Change was opened from, shown again when it closes. */
+  private changeFrom: { stayKey: string; expanded: string; cellAt: { unitId: string; date: string } | null } | null = null;
+
+  /** A stay can be changed until they move out or it is over. */
+  canChange(s: StayItem | null | undefined): boolean {
+    return !this.readOnly && !!s && !s.movedOutAt && !!this.data && s.to > this.data.today;
+  }
+
+  openChange(s: StayItem, night = this.statsNight) {
+    if (!this.data || !this.canChange(s)) return;
+    const second = plusDays(s.from, 1);
+    const first = !s.movedInAt ? s.from : this.data.today > second ? this.data.today : second;
+    const firstChange = first < s.to ? first : '';
+    this.changeFrom = { stayKey: this.stayKey, expanded: this.expanded, cellAt: this.cellAt };
+    this.closeStay();
+    this.expanded = '';
+    this.closeCell();
+    this.change = {
+      stay: s, unitName: this.data.units.find(u => u._id === s.unit)?.name || '', scope: 'all', unit: s.unit, from: s.from, to: s.to, firstChange
+    };
+    this.changeNight = night;
+    // Moved in: the whole stay can't go elsewhere any more, so start with "from a night on".
+    this.setScope(s.movedInAt && this.canScope('from') ? 'from' : 'all');
+  }
+  /** The night being looked at when Change opened: where "from a night on" starts. */
+  private changeNight = '';
+
+  closeChange() {
+    const back = this.changeFrom;
+    this.change = null;
+    this.changeFrom = null;
+    this.changeUnits = [];
+    this.changeResult = [];
+    if (!back) return;
+    // After this panel has closed: swapped in one go, the Back button would be left
+    // with an entry for a panel that is gone (panel-history.ts).
+    setTimeout(() => {
+      if (this.change) return;
+      if (back.stayKey) { this.stayKey = back.stayKey; this.applyNight(); }
+      if (back.expanded) { this.expanded = back.expanded; this.refreshUnitStays(); }
+      if (back.cellAt) { this.cellAt = back.cellAt; this.refreshCell(); }
+    });
+  }
+
+  /** The earliest "from a night on": never the first night (that is "All nights"). */
+  get changeFromMin(): string {
+    const c = this.change;
+    if (!c || !c.firstChange) return '';
+    return c.firstChange > c.stay.from ? c.firstChange : plusDays(c.stay.from, 1);
+  }
+  get changeLastNight(): string { return this.change ? plusDays(this.change.stay.to, -1) : ''; }
+  canScope(scope: ChangeScope): boolean {
+    const c = this.change;
+    return !!c && (scope === 'all' || (!!c.firstChange && this.changeFromMin <= this.changeLastNight));
+  }
+
+  setScope(scope: ChangeScope) {
+    const c = this.change;
+    if (!c || !this.canScope(scope)) return;
+    c.scope = scope;
+    if (scope === 'all') {
+      c.from = c.stay.from; c.to = c.stay.to; c.unit = c.stay.unit;
+    } else {
+      const min = scope === 'from' ? this.changeFromMin : c.firstChange;
+      const night = this.changeNight;
+      c.from = night < min ? min : night > this.changeLastNight ? this.changeLastNight : night;
+      c.to = scope === 'from' ? c.stay.to : plusDays(c.from, 1);
+      if (c.unit === c.stay.unit) c.unit = '';
+    }
+    this.rebuildChange();
+  }
+
+  /** A date changed: keep the range the right way round, then the free units and the result. */
+  changeDates() {
+    const c = this.change;
+    if (!c) return;
+    if (c.from && (!c.to || c.to <= c.from)) c.to = plusDays(c.from, 1);
+    this.rebuildChange();
+  }
+
+  rebuildChange() {
+    const c = this.change;
+    this.changeUnits = [];
+    this.changeResult = [];
+    if (!c || !this.data) return;
+    const s = c.stay;
+    if (c.from && c.to > c.from) {
+      const units = this.data.units.filter(u => c.scope === 'all' ? !s.movedInAt || u._id === s.unit : u._id !== s.unit);
+      this.changeUnits = this.withRoom(units, c.from, c.to, s.people || 1, s.gender, x => x._id === s._id || this.isOwn(x, s.person.kind, s.person._id))
+        .map(f => ({ _id: f.unit._id, label: [f.unit.name, f.unit.type?.name, f.free + ' free', f.mixed ? 'different gender there' : ''].filter(Boolean).join(' · ') }));
+    }
+    if (!this.changeUnits.some(u => u._id === c.unit)) c.unit = '';
+    if (!c.unit || !this.changeMade) return;
+    const name = this.data.units.find(u => u._id === c.unit)?.name || '';
+    const piece = (unit: string, from: string, to: string, changed: boolean): ChangePiece => ({ unit, from, to, nights: nightsBetween(from, to), changed });
+    // A shorter stay: say which nights are left without a bed (nights already over don't matter).
+    const lost = (from: string, to: string): ChangePiece[] => {
+      const first = from > this.data!.today ? from : this.data!.today;
+      return c.scope === 'all' && first < to ? [{ ...piece(c.unitName, first, to, false), lost: true }] : [];
+    };
+    this.changeResult = [
+      ...lost(s.from, c.from < s.to ? c.from : s.to),
+      ...(c.scope !== 'all' && c.from > s.from ? [piece(c.unitName, s.from, c.from, false)] : []),
+      piece(name, c.from, c.to, true),
+      ...(c.scope !== 'all' && c.to < s.to ? [piece(c.unitName, c.to, s.to, false)] : []),
+      ...lost(c.to > s.from ? c.to : s.from, s.to)
+    ];
+  }
+  /** Nights that lose their bed with this change (0 = none). */
+  get changeLost(): number { return this.changeResult.reduce((n, p) => n + (p.lost ? p.nights : 0), 0); }
+  private get changeMade(): boolean {
+    const c = this.change;
+    return !!c && (c.unit !== c.stay.unit || c.from !== c.stay.from || c.to !== c.stay.to);
+  }
+  trackPiece = (_: number, p: ChangePiece) => p.from;
+
+  async saveChange(confirmGender = false, replace: string[] = []) {
+    const c = this.change;
+    if (!c || !this.changeResult.length || this.busy) return;
+    this.busy = true;
+    try {
+      await this.hospitality.changeStay(c.stay._id, {
+        nights: c.scope === 'all' ? 'all' : 'some', unit: c.unit, from: c.from, to: c.to, confirmGender, ...(replace.length ? { replace } : {})
+      });
+      const now = this.changeResult.find(p => p.changed)!;
+      this.notify.openSucessSnackBar(`${c.stay.person.name} → ${now.unit}, ${this.short(now.from)} to ${this.short(now.to)}`);
+      this.closeChange();
+      await this.load();
+    } catch (err: any) {
+      const code = err?.error?.code;
+      if (code === 'GENDER_MISMATCH') {
+        this.busy = false;
+        this.confirm.confirm({ title: 'Different Gender', message: err.error.message, confirmText: 'Change anyway' })
+          .subscribe(ok => { if (ok) this.saveChange(true, replace); });
+        return;
+      }
+      if (code === 'OVERLAP' && err.error.overlaps?.length) {
+        this.busy = false;
+        const name = this.data?.units.find(u => u._id === c.unit)?.name || '';
+        this.askReplace(c.stay.person.name, name, c.from, c.to, err.error.overlaps, ids => this.saveChange(confirmGender, ids));
+        return;
+      }
+      this.notify.openErrorSnackBar(err?.error?.message || err?.error?.errors?.[0]?.msg || 'Could not change the stay.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** They already have a bed on some of those nights: show before → after, and replace those nights only on a yes. */
+  private askReplace(who: string, unit: string, from: string, to: string, overlaps: StayOverlap[], go: (ids: string[]) => void) {
+    const range = (r: { from: string; to: string }) => `${this.short(r.from)} → ${this.short(r.to)}`;
+    const left = (o: StayOverlap) => [o.left, o.right].filter((r): r is { from: string; to: string } => !!r).map(range).join(' and ');
+    this.confirm.confirm({
+      title: 'Replace Those Nights',
+      message: `${who} already has a bed on some of those nights. Replace them with ${unit}, ${range({ from, to })}?`,
+      details: overlaps.map(o => ({ label: o.unit, value: `${range(o)} becomes ${left(o) || 'cancelled'}` })),
+      confirmText: 'Replace those nights'
+    }).subscribe(ok => { if (ok) go(overlaps.map(o => o._id)); });
   }
 
   /** B-017: "Expected to join · not reported yet" (late when that time has passed) for staff not reported. */
@@ -535,6 +730,28 @@ export class HospitalityStayComponent implements OnInit, OnDestroy {
     if (p.kind !== 'staff' || p.reportedAt) return null;
     const st = joinState(p.expectedAt, null);
     return { cls: st === 'late' ? 'late' : 'expected', label: st === 'late' ? 'Expected · late, not reported' : 'Expected · not reported yet' };
+  }
+
+  /** Moved out before the last night: the day the bed can be given away from ('' = nothing left to free).
+   *  Same rule as the server: today, but a stay keeps its first night. */
+  freeFrom(s: StayItem): string {
+    if (!this.data) return '';
+    const second = plusDays(s.from, 1);
+    const day = this.data.today > second ? this.data.today : second;
+    return day < s.to ? day : '';
+  }
+
+  /** Moved out. With nights left, asks whether to free the bed; "Keep it booked" still marks them out. */
+  moveOut(s: StayItem) {
+    const from = this.freeFrom(s);
+    if (!from) { this.move(s, 'move-out'); return; }
+    this.confirm.confirm({
+      title: 'Free the Bed?', message: `${s.person.name} is booked until the morning of ${this.short(s.to)}. Free the bed from the night of ${this.short(from)}, so someone else can have it?`,
+      confirmText: 'Free the bed', cancelText: 'Keep it booked', note: 'Undo Moved out does not bring freed nights back.'
+    }).subscribe(free => free ? this.freeBed(s) : this.move(s, 'move-out'));
+  }
+  freeBed(s: StayItem) {
+    this.run(() => this.hospitality.moveStay(s._id, 'move-out', false, true), `Moved out, bed free from ${this.short(this.freeFrom(s))}`);
   }
 
   move(s: StayItem, which: 'move-in' | 'move-out', undo = false) {
@@ -644,6 +861,8 @@ export interface StayHistoryItem {
   /** 'Moved in' / 'Moved out' / '' (not known or not yet). */
   moved: string;
   people: number;
+  /** The full stay, when it is in the loaded range (Change stay / Moved out need it). */
+  item: StayItem | null;
 }
 
 /** Nights from the first night to the leaving morning ('YYYY-MM-DD'). */

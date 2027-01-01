@@ -72,6 +72,18 @@ describe('AuthInterceptorService', () => {
         expect(authServiceStub.handleSessionExpired).not.toHaveBeenCalled();
     });
 
+    it('goes back to the login page when a new password must be chosen first, not on any other 403', () => {
+        authServiceStub.currentUser = new User('Test', 'a@b.com', '', 'VOL', '', '');
+        const refuse = (body: any) => {
+            http.get('/api/protected').subscribe({ error: () => {} });
+            httpMock.expectOne('/api/protected').flush(body, { status: 403, statusText: 'Forbidden' });
+        };
+        refuse({ message: 'Forbidden' });
+        expect(authServiceStub.handleSessionExpired).not.toHaveBeenCalled();
+        refuse({ code: 'PASSWORD_CHANGE_REQUIRED' });
+        expect(authServiceStub.handleSessionExpired).toHaveBeenCalledTimes(1);
+    });
+
     it('does not trigger session-expired handling on a non-401 error', () => {
         authServiceStub.currentUser = new User('Test', 'a@b.com', '', 'VOL', '', '');
 

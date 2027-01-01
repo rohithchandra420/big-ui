@@ -1,0 +1,21 @@
+.tpl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tpl-row .pill-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.tpl-del { color: #991b1b; }
+
+.tpl-name {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--text-primary);
+}

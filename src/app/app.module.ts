@@ -25,6 +25,7 @@ import { AppComponent } from './app.component';
 import { HeaderComponent } from './header/header.component';
 import { HomeComponent } from './home/home.component';
 import { LoginComponent } from './login/login.component';
+import { NewPasswordComponent } from './login/new-password/new-password.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { AuthService } from './core/auth.service';
 import { AuthGuard } from './core/auth-guard.service';
@@ -153,6 +154,8 @@ import { DecisionMeetingComponent } from './volunteers/applicants/decision-meeti
 import { LocationPromptComponent } from './volunteers/location-prompt/location-prompt.component';
 import { BillboardComponent } from './billboard/billboard.component';
 import { EmailActionsComponent } from './box-office/email/email-actions/email-actions.component';
+import { UserEmailDialogComponent } from './box-office/email/user-email-dialog/user-email-dialog.component';
+import { UserEmailsComponent } from './box-office/email/user-emails/user-emails.component';
 import { EmailHistoryComponent } from './box-office/email/email-history/email-history.component';
 // ImageCropperComponent / PhotoPickerDialogComponent are standalone — no
 // declaration needed here; AvatarService.changePhoto() opens the picker.
@@ -167,6 +170,7 @@ LOAD_WASM().subscribe()
     AlertComponent,
     HomeComponent,
     LoginComponent,
+    NewPasswordComponent,
     DashboardComponent,
     ErrorPageComponent,
     AdminComponent,
@@ -218,6 +222,8 @@ LOAD_WASM().subscribe()
     EmailProgressComponent,
     EmailActionsComponent,
     EmailHistoryComponent,
+    UserEmailDialogComponent,
+    UserEmailsComponent,
     PwaStatusComponent,
     NetStatusComponent,
     OfflineAsofComponent,

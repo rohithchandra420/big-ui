@@ -15,6 +15,52 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.101.0] - 2027-01-01
+
+### Added
+- Admin › Users: Email. Write to everyone ticked, or to one person from their panel, with preview and a test copy to yourself. Each person gets their own email with their name, department or joining date filled in.
+- Templates for these emails: two ready-made texts (Volunteer confirmed, Joining details), and Save as template to keep your own for next time. DEV, DIR and ADMIN save and delete templates.
+- Applicants: Send confirmation email for a selected person, from their panel or the Decision meeting. The Volunteer Team Lead can send it too.
+- Email history on a user and on a selected applicant.
+- Email Report: new type User email, and "See in Email Report" on a user shows only their emails.
+
+---
+
+## [1.100.0] - 2027-01-01
+
+### Added
+- Admin › Users: Reset password for someone who forgot theirs. A one-time password is shown once, with Copy, and works for 24 hours. The panel says so until they choose their own.
+- Sign in: someone with a one-time or default starting password chooses their own before the app opens.
+
+### Changed
+- Admin › Users: people with a role above your own can't be edited, and roles above your own are not offered in Add, Bulk Add or Edit.
+
+### Fixed
+- Edit user shows the reason when the server refuses a change.
+
+---
+
+## [1.99.1] - 2027-01-01
+
+### Changed
+- Hospitality › Stay: Moved out with nights still booked asks "Free the bed?". Free the bed ends the stay, so someone else can have the nights left; Keep it booked only marks them out. Someone already marked out can have their bed freed later.
+- More nights in the same unit are added to the stay they already have there.
+- Change stay: a shorter stay shows which nights will have no bed.
+
+---
+
+## [1.99.0] - 2027-01-01
+
+### Added
+- Hospitality › Stay: Change stay. Give someone another unit or other dates, move them from a night on, or send them elsewhere for only some nights. The panel offers only units with a free bed and shows the resulting stays before saving. Opens from a person on Allocate (each of their stays), from a unit's panel and from a Calendar night.
+- "All their stays": Moved out on an earlier stay they are still moved in to.
+
+### Changed
+- "Allocate another range" is now "Add more nights" and starts on their first night without a bed.
+- Allocating over nights where a staff member already has a bed shows what changes and offers "Replace those nights" instead of an error.
+
+---
+
 ## [1.98.1] - 2026-12-29
 
 ### Changed

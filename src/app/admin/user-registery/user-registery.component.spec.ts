@@ -15,6 +15,7 @@ import { AppSelectComponent } from '../../shared/app-select/app-select.component
 import { AppOptionComponent } from '../../shared/app-select/app-option.component';
 import { AvatarService } from '../../core/avatar.service';
 import { EventService } from '../../core/event.service';
+import { EmailDialogsService } from '../../box-office/email/email-dialogs.service';
 import { StaffBandService } from '../../core/staff-band.service';
 import { ViewModeService } from '../../core/view-mode.service';
 
@@ -60,6 +61,7 @@ describe('UserRegisteryComponent', () => {
   let confirmSpy: jasmine.SpyObj<ConfirmationService>;
   let avatarSpy: jasmine.SpyObj<AvatarService>;
   let bandSpy: jasmine.SpyObj<StaffBandService>;
+  let emailDialogs: jasmine.SpyObj<EmailDialogsService>;
   let userSubject: BehaviorSubject<any>;
   /** Phone cards: the view-mode stub's answers (default: a desktop). */
   let cardsOn = false;
@@ -78,8 +80,10 @@ describe('UserRegisteryComponent', () => {
 
   const setup = async (actor: any) => {
     userSubject = new BehaviorSubject<any>(actor);
+    emailDialogs = jasmine.createSpyObj('EmailDialogsService', ['openUserEmail']);
+    emailDialogs.openUserEmail.and.returnValue(of(undefined));
     adminSpy = jasmine.createSpyObj('AdminService', [
-      'getAllUsers', 'getRoles', 'getDepartments', 'checkDeleteUser', 'deleteUser', 'reactivateUser',
+      'getAllUsers', 'getRoles', 'getDepartments', 'checkDeleteUser', 'deleteUser', 'reactivateUser', 'resetPassword',
       'addEventStaff', 'removeEventStaff', 'bulkDeleteUsers'
     ]);
     // Mirror the backend: deactivated users only come back when asked for
@@ -114,6 +118,7 @@ describe('UserRegisteryComponent', () => {
         { provide: AvatarService, useValue: avatarSpy },
         { provide: EventService, useValue: { activeEvent, get currentActiveEvent() { return activeEvent.value; } } },
         { provide: StaffBandService, useValue: bandSpy },
+        { provide: EmailDialogsService, useValue: emailDialogs },
         { provide: ViewModeService, useValue: { cards: () => cardsOn, get isPhone() { return phoneOn; }, modeOf: () => 'cards', setMode: () => {} } },
       ],
       schemas: [NO_ERRORS_SCHEMA]
@@ -493,6 +498,52 @@ describe('UserRegisteryComponent', () => {
     });
   });
 
+  describe('reset password and role rank', () => {
+    const person = (role: string, over: any = {}) => ({ _id: 'x-' + role, name: 'Person ' + role, role: { name: role }, departments: [{ department: ops }], ...over });
+    const pending = { resetAt: '2027-01-01T10:00:00Z', resetBy: 'Admin One', expiresAt: '2099-01-02T10:00:00Z' };
+
+    it('is offered by role rank, never for yourself or a deactivated person', async () => {
+      await setup(adminActor);
+      expect(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(r => component.canResetPassword(person(r)))).toEqual([false, false, true, true, true]);
+      expect(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(r => component.canEditUser(person(r)))).toEqual([false, false, true, true, true]);
+      expect(component.canResetPassword(person('ADMIN', { _id: 'adm1' }))).toBeFalse();
+      expect(component.canResetPassword(person('VOL', { isActive: false }))).toBeFalse();
+    });
+
+    it('a TL never gets it', async () => {
+      await setup(tlActor);
+      expect(component.canResetPassword(person('VOL'))).toBeFalse();
+    });
+
+    it('offers only roles up to your own', async () => {
+      await setup(adminActor);
+      adminSpy.getRoles.and.returnValue(of(['DEV', 'DIR', 'ADMIN', 'TL', 'VOL'].map(name => ({ _id: name, name }))));
+      component.loadRoles();
+      expect(component.roles.map(r => r.name)).toEqual(['ADMIN', 'TL', 'VOL']);
+    });
+
+    it('asks first, then shows the one-time password until the panel closes', async () => {
+      await setup(adminActor);
+      const vol: any = person('VOL');
+      confirmSpy.confirm.and.returnValue(of(false));
+      component.resetPassword(vol);
+      expect(adminSpy.resetPassword).not.toHaveBeenCalled();
+
+      confirmSpy.confirm.and.returnValue(of(true));
+      adminSpy.resetPassword.and.returnValue(of({ password: 'Abcd-Efg2-Hijk', passwordPending: pending }));
+      component.activeUser = vol;
+      component.panelOpen = true;
+      component.resetPassword(vol);
+      fixture.detectChanges();
+      expect(adminSpy.resetPassword).toHaveBeenCalledOnceWith('x-VOL');
+      expect(fixture.nativeElement.querySelector('.otp-code').textContent).toBe('Abcd-Efg2-Hijk');
+      expect(vol.passwordPending).toEqual(pending);
+
+      component.closePanel();
+      expect(component.oneTime).toBeNull();
+    });
+  });
+
   // ── Staff list (STAFF_LIST_CONTEXT.md) ─────────────────
   describe('event staff list', () => {
     const adminActor = { _id: 'adm1', name: 'Admin One', role: 'ADMIN', departments: [] };
@@ -697,6 +748,17 @@ describe('UserRegisteryComponent', () => {
       await setup(devActor);
       component.sort.set('name', 'asc');
       expect(component.appliedChips).toEqual([]);
+    });
+
+    it('Email writes to everyone ticked; the ticks go only when it was sent', async () => {
+      await setup(adminActor);
+      component.selectedIds = new Set(['vol1', 'vol2']);
+      component.emailSelected();
+      expect(emailDialogs.openUserEmail.calls.mostRecent().args[0]).toEqual([{ _id: 'vol1', name: 'Vol Ops' }, { _id: 'vol2', name: 'Vol Box' }]);
+      expect(component.selectedIds.size).toBe(2);
+      emailDialogs.openUserEmail.and.returnValue(of({ id: 'b1' } as any));
+      component.emailSelected();
+      expect(component.selectedIds.size).toBe(0);
     });
 
     it('25 cards at a time; a new filter starts again from 25', async () => {

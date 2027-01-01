@@ -50,6 +50,8 @@
         </div>
         <div class="warn-banner" *ngIf="d.status !== 'interviewed'">Now {{ statusLabel[d.status] }}<ng-container *ngIf="d.decision.reason"> · {{ reason(d.decision.reason) }}<ng-container *ngIf="d.decision.note"> — {{ d.decision.note }}</ng-container></ng-container><ng-container *ngIf="d.userName"> · login: {{ d.userName }}</ng-container></div>
 
+        <app-user-emails *ngIf="d.status === 'selected' && d.userId" [userId]="d.userId" [name]="d.userName || d.name" [eventId]="d.event" [forApplicant]="true"></app-user-emails>
+
         <div class="vi-meet-cols">
           <div class="vi-meet-box">
             <h4>Interview answers</h4>

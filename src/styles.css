@@ -615,6 +615,21 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .cp-actions button { min-height: 40px; }
 @media (max-width: 480px) { .cp-actions button { flex: 1; } }
 
+/* Login page, choose a new password (app-new-password) */
+.np-title { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+.np-sub { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.np-user { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.np-form .cp-actions button { flex: 1; white-space: nowrap; }
+
+/* Admin › Users: the one-time password after Reset password */
+.otp-card { border: 1px solid var(--color-primary); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; background: var(--surface-card); color: var(--text-primary); }
+.otp-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--color-primary); }
+.otp-head mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.otp-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0 8px; }
+.otp-code { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 22px; font-weight: 600; letter-spacing: 1px; color: var(--text-primary); user-select: all; }
+.otp-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.otp-by { display: block; font-size: 12px; color: var(--text-secondary); }
+
 /* ── My Profile (redesign 2026-12-06) ───────────────────── */
 .pf-page { padding: 0; display: flex; flex-direction: column; gap: 16px; color: var(--text-primary); }
 .pf-card { background: var(--surface-card); border: 1px solid var(--border-default); border-radius: 12px; box-shadow: var(--shadow-xs); padding: 18px 20px; color: var(--text-primary); min-width: 0; }
@@ -2804,6 +2819,18 @@ button.myd-stat:hover { border-color: var(--color-secondary); }
 .hy-all-i.w-next .hy-all-w { background: #e0f2fe; color: #075985; }
 .hy-all-i.w-past .hy-all-b { background: #fafafa; }
 .hy-all-i.w-past .hy-all-b b { color: var(--text-secondary); }
+/* Change stay (1.99.0): small Change buttons on a stay, and the panel's Result lines. */
+.hy-all-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pill-btn.hy-chg { padding: 4px 10px; font-size: 12px; color: var(--text-primary); }
+.pill-btn.hy-chg mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.hy-chg-note { margin: 4px 0 0; }
+.hy-chg-res { display: flex; gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 6px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-card); color: var(--text-primary); }
+.hy-chg-res.new { border-color: var(--color-primary); }
+.hy-chg-res.lost { border-color: #f0c36d; background: #fffaf0; }
+.hy-chg-res.lost mat-icon { color: #b7791f; }
+.hy-chg-warn { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: #92580c; }
+.hy-chg-res .grow { flex: 1; min-width: 0; }
+.hy-chg-res small { display: block; font-size: 12px; color: var(--text-secondary); }
 @media (max-width: 760px) {
   /* Name + status on top, then department, then the unit — each on its own line so nothing squeezes the name */
   .hy-nt-r { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "d d" "u u"; row-gap: 3px; align-items: start; }

@@ -4,7 +4,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { BulkUsersComponent, BulkUsersData } from './bulk-users/bulk-users.component';
 import { Subscription } from 'rxjs';
 
-import { AdminService, UserDeleteCheck } from '../admin.service';
+import { AdminService, PasswordPending, UserDeleteCheck } from '../admin.service';
+import { rankCovers } from '../../core/role-rank';
 import { User } from '../../core/user.model';
 import { NotificationService } from '../../core/notification.service';
 import { AuthService } from 'src/app/core/auth.service';
@@ -12,6 +13,7 @@ import { ConfirmationService } from '../../shared/confirm-dialog/confirmation.se
 import { ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { AvatarService } from '../../core/avatar.service';
 import { EventService } from '../../core/event.service';
+import { EmailDialogsService } from '../../box-office/email/email-dialogs.service';
 import { StaffBandInfo, StaffBandService } from '../../core/staff-band.service';
 import { JOIN_STATE_LABEL, JoinState, inDayRange, joinState } from '../../core/join-time';
 import { ReportedChange } from '../../shared/reported/reported.component';
@@ -107,7 +109,8 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
     private avatarService: AvatarService,
     private eventService: EventService,
     private staffBands: StaffBandService,
-    private viewMode: ViewModeService
+    private viewMode: ViewModeService,
+    private emailDialogs: EmailDialogsService
   ) { }
 
   // ── Role checks ──────────────────────────────────────────
@@ -199,7 +202,8 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
 
   loadRoles() {
     this.adminService.getRoles().subscribe({
-      next: roles => this.roles = roles,
+      // Nobody gives a role above their own, so those are not offered.
+      next: roles => this.roles = roles.filter((r: { name: string }) => rankCovers(this.userRole, r.name)),
       error: () => this.notificationService.openErrorSnackBar('Error loading roles')
     });
   }
@@ -277,7 +281,7 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
   }
 
   canEditUser(u: any): boolean {
-    if (!this.isActive(u)) return false;
+    if (!this.isActive(u) || !rankCovers(this.userRole, this.roleName(u))) return false;
     if (this.isTopLevel) return true;
     if (!this.isTL) return false;
     const ownDeptId = this.user?.departments?.[0]?.department?._id;
@@ -291,6 +295,11 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
     if (u._id === this.user?._id) return false;
     if (this.userRole === 'ADMIN' && ['DEV', 'DIR'].includes(this.roleName(u))) return false;
     return true;
+  }
+
+  /** Mirrors the backend: top roles, never yourself, never someone above your own role. */
+  canResetPassword(u: any): boolean {
+    return this.isTopLevel && this.isActive(u) && u._id !== this.user?._id && rankCovers(this.userRole, this.roleName(u));
   }
 
   canReactivateUser(u: any): boolean {
@@ -622,6 +631,14 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
     this.selectedIds.clear();
   }
 
+  /** Writes one email to everyone ticked; the ticks stay when it is cancelled. */
+  emailSelected() {
+    const people = this.users.filter(u => this.selectedIds.has(u._id)).map(u => ({ _id: u._id, name: u.name }));
+    if (!people.length || !this.isTopLevel) return;
+    this.emailDialogs.openUserEmail(people, { eventId: this.eventService.currentActiveEvent?._id })
+      .subscribe(batch => { if (batch) this.clearPicks(); });
+  }
+
   /** Adds (or removes) people on the sidebar event's staff list. */
   changeStaff(add: boolean, ids: string[] = [...this.selectedIds]) {
     const ev = this.staffEvent;
@@ -715,6 +732,7 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
 
   openUser(u: any) {
     this.activeUser = u;
+    this.oneTime = null;
     this.panelMode = 'view';
     this.panelOpen = true;
     this.loadBand();
@@ -769,10 +787,10 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
   /** Bulk Add users from a spreadsheet (v1.42.0). Reloads the list when anyone was added. */
   openBulk() {
     if (!this.canCreateUsers) return;
-    // B-036 / B-038: the template's dropdowns offer these names (DEV only for a Developer).
+    // B-036 / B-038: the template's dropdowns offer these names (never above your own role).
     const data: BulkUsersData = {
       departments: this.departments.map(d => d.name),
-      roles: this.roles.map(r => r.name).filter(n => n !== 'DEV' || this.userRole === 'DEV')
+      roles: this.roles.map(r => r.name)
     };
     this.dialog.open(BulkUsersComponent, { width: '920px', maxWidth: '95vw', disableClose: true, data })
       .afterClosed().subscribe(added => { if (added) this.loadUsers(); });
@@ -804,6 +822,7 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
 
   closePanel() {
     this.panelOpen = false;
+    this.oneTime = null;
     // Drop any open form so the next open starts fresh
     this.panelMode = 'view';
   }
@@ -930,6 +949,51 @@ export class UserRegisteryComponent implements OnInit, OnDestroy {
         this.notificationService.openErrorSnackBar(err?.error?.message || 'Could not delete user');
       }
     });
+  }
+
+  // ── Reset password ───────────────────────────────────────
+
+  /** The one-time password just made: on screen until the panel closes, never stored. */
+  oneTime: { userId: string; password: string; expiresAt?: string } | null = null;
+  resetting = false;
+
+  passwordExpired(p: PasswordPending): boolean {
+    return !!p.expiresAt && new Date(p.expiresAt).getTime() <= Date.now();
+  }
+
+  resetPassword(u: any) {
+    if (!this.canResetPassword(u) || this.resetting) return;
+    this.confirmationService.confirm({
+      title: 'Reset Password',
+      message: `Give ${u.name} a one-time password? Their current one stops working and they are signed out on every device.`,
+      note: 'The one-time password is shown once. Pass it on to them yourself. It works for 24 hours, and they choose their own when they sign in.',
+      confirmText: 'Reset password',
+      danger: true
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.resetting = true;
+      this.adminService.resetPassword(u._id).subscribe({
+        next: res => {
+          this.resetting = false;
+          u.passwordPending = res.passwordPending;
+          this.oneTime = { userId: u._id, password: res.password, expiresAt: res.passwordPending.expiresAt };
+        },
+        error: err => {
+          this.resetting = false;
+          this.notificationService.openErrorSnackBar(err?.error?.message || 'Could not reset the password');
+        }
+      });
+    });
+  }
+
+  async copyOneTime() {
+    if (!this.oneTime) return;
+    try {
+      await navigator.clipboard.writeText(this.oneTime.password);
+      this.notificationService.openSucessSnackBar('Password copied');
+    } catch {
+      this.notificationService.openErrorSnackBar('Could not copy. Select the password and copy it yourself.');
+    }
   }
 
   reactivateUser(u: any) {

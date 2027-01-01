@@ -144,9 +144,11 @@
           <p class="hx-muted" *ngIf="s.movedInAt">Moved in {{ time(s.movedInAt) }}<ng-container *ngIf="s.movedOutAt"> · moved out {{ time(s.movedOutAt) }}</ng-container></p>
           <div class="hy-acts hy-nt-acts">
             <button type="button" class="pill-btn hx-primary" *ngIf="!s.movedInAt" [disabled]="busy" (click)="move(s, 'move-in')"><mat-icon>login</mat-icon>Moved in</button>
-            <button type="button" class="pill-btn hx-primary" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-out')"><mat-icon>logout</mat-icon>Moved out</button>
+            <button type="button" class="pill-btn hx-primary" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="moveOut(s)"><mat-icon>logout</mat-icon>Moved out</button>
             <button type="button" class="pill-btn" *ngIf="s.movedInAt && !s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-in', true)"><mat-icon>undo</mat-icon>Undo Moved in</button>
+            <button type="button" class="pill-btn" *ngIf="s.movedOutAt && freeFrom(s) as day" [disabled]="busy" (click)="freeBed(s)"><mat-icon>bed</mat-icon>Free the bed from {{ short(day) }}</button>
             <button type="button" class="pill-btn" *ngIf="s.movedOutAt" [disabled]="busy" (click)="move(s, 'move-out', true)"><mat-icon>undo</mat-icon>Undo Moved out</button>
+            <button type="button" class="pill-btn" *ngIf="canChange(s)" [disabled]="busy" (click)="openChange(s)"><mat-icon>edit_calendar</mat-icon>Change stay</button>
             <button type="button" class="pill-btn" *ngIf="!s.movedInAt" [disabled]="busy" (click)="cancelStay(s)"><mat-icon>delete</mat-icon>Cancel stay</button>
           </div>
         </ng-container>
@@ -161,11 +163,16 @@
                 <div class="hy-all-t"><b>{{ x.unit }}</b><span *ngIf="x.people > 1" class="hx-muted"> ×{{ x.people }}</span>
                   <span class="hy-all-w">{{ whenLabel[x.when] }}</span></div>
                 <small>{{ day(x.from) }} → {{ day(x.to) }} morning · {{ x.nights }} night{{ x.nights === 1 ? '' : 's' }}<ng-container *ngIf="x.moved"> · {{ x.moved }}</ng-container></small>
+                <!-- Another stay than the one above: change it, or mark them out of the unit they are leaving -->
+                <div class="hy-all-acts" *ngIf="x.item && x._id !== r.stay?._id && (canChange(x.item) || x.moved === 'Moved in')">
+                  <button type="button" class="pill-btn hy-chg" *ngIf="x.moved === 'Moved in'" [disabled]="busy" (click)="moveOut(x.item)"><mat-icon>logout</mat-icon>Moved out</button>
+                  <button type="button" class="pill-btn hy-chg" *ngIf="canChange(x.item)" [disabled]="busy" (click)="openChange(x.item)"><mat-icon>edit_calendar</mat-icon>Change</button>
+                </div>
               </div>
             </li>
           </ol>
         </ng-container>
-        <button type="button" class="pill-btn" [disabled]="busy" (click)="allocateAnother(r)"><mat-icon>date_range</mat-icon>{{ r.stay ? 'Allocate another range' : 'Allocate a bed' }}</button>
+        <button type="button" class="pill-btn" [disabled]="busy" (click)="allocateAnother(r)"><mat-icon>date_range</mat-icon>{{ r.stay ? 'Add more nights' : 'Allocate a bed' }}</button>
       </div>
     </app-slide-panel>
 
@@ -373,6 +380,7 @@
           <span class="hy-ph" [ngClass]="phase(s)">{{ phase(s) === 'now' ? 'That night' : phase(s) === 'past' ? 'Before' : 'Later' }}</span>
           <span class="grow">{{ s.person.name }}{{ s.people > 1 ? ' ×' + s.people : '' }}<small>{{ s.person.kind === 'guest' ? 'Guest' : 'Staff' }} · {{ short(s.from) }} → {{ short(s.to) }}</small></span>
           <span class="hy-tag" [class.in]="s.movedInAt && !s.movedOutAt" [class.out]="s.movedOutAt">{{ s.movedOutAt ? 'Moved out' : s.movedInAt ? 'Moved in' : 'Booked' }}</span>
+          <button type="button" class="pill-btn hy-chg" *ngIf="canChange(s)" [disabled]="busy" (click)="openChange(s)" [attr.aria-label]="'Change stay of ' + s.person.name"><mat-icon>edit_calendar</mat-icon>Change</button>
         </div>
         <div class="hy-acts">
           <button *ngIf="!readOnly" type="button" class="pill-btn" (click)="expanded = ''; editUnit(u)"><mat-icon>edit</mat-icon>Edit</button>
@@ -399,6 +407,7 @@
         <div class="hy-stay" *ngFor="let s of c.who; trackBy: trackId">
           <span class="grow">{{ s.person.name }}{{ s.people > 1 ? ' ×' + s.people : '' }}<small>{{ s.person.kind === 'guest' ? 'Guest' : 'Staff' }} · {{ short(s.from) }} → {{ short(s.to) }}</small></span>
           <span class="hy-tag" [class.in]="s.movedInAt && !s.movedOutAt" [class.out]="s.movedOutAt">{{ s.movedOutAt ? 'Moved out' : s.movedInAt ? 'Moved in' : 'Booked' }}</span>
+          <button type="button" class="pill-btn hy-chg" *ngIf="canChange(s)" [disabled]="busy" (click)="openChange(s)" [attr.aria-label]="'Change stay of ' + s.person.name"><mat-icon>edit_calendar</mat-icon>Change</button>
         </div>
         <p class="hx-muted" *ngIf="!c.who.length">Nobody that night.</p>
         <div class="hy-fill" *ngIf="!readOnly">
@@ -409,6 +418,55 @@
             <button type="button" class="pill-btn" *ngIf="c.date !== statsNight" (click)="noBedOn(c.date)"><mat-icon>person_search</mat-icon>Show who has no bed this night</button>
           </ng-container>
           <ng-template #nightFull><p class="hx-muted">Every bed is taken that night.</p></ng-template>
+        </div>
+      </div>
+    </app-slide-panel>
+
+    <!-- Change stay (1.99.0): unit, dates, or only some nights — with the stays that result.
+         Last in the page: a panel it opens from must close before it opens (browser history, panel-history.ts) -->
+    <app-slide-panel [open]="!!change" icon="edit_calendar" [title]="change ? 'Change stay · ' + change.stay.person.name : ''"
+                     [subtitle]="change ? change.unitName + ' · ' + short(change.stay.from) + ' → ' + short(change.stay.to) + ' morning' : ''" (closed)="closeChange()">
+      <div class="hy-form" *ngIf="change as c">
+        <div class="field">
+          <label>Which nights</label>
+          <div class="hy-schips" role="radiogroup" aria-label="Which nights">
+            <button type="button" class="toggle-chip" role="radio" [attr.aria-checked]="c.scope === 'all'" [class.on]="c.scope === 'all'" (click)="setScope('all')">All nights</button>
+            <button type="button" class="toggle-chip" role="radio" *ngIf="canScope('from')" [attr.aria-checked]="c.scope === 'from'" [class.on]="c.scope === 'from'" (click)="setScope('from')">From a night on</button>
+            <button type="button" class="toggle-chip" role="radio" *ngIf="canScope('some')" [attr.aria-checked]="c.scope === 'some'" [class.on]="c.scope === 'some'" (click)="setScope('some')">Only some nights</button>
+          </div>
+        </div>
+        <p class="hx-muted hy-chg-note" *ngIf="c.stay.movedInAt">They have moved in to {{ c.unitName }}. Nights already slept there stay as they are{{ c.scope === 'all' ? '; here you can change the leaving morning' : '' }}.</p>
+
+        <div class="hy-two" *ngIf="c.scope === 'all'">
+          <div class="field"><label for="hy-cf">Stay from</label><app-date inputId="hy-cf" [(ngModel)]="c.from" (ngModelChange)="changeDates()" [disabled]="!!c.stay.movedInAt" [min]="d.messDates.opensOn" [max]="d.messDates.closesOn" ariaLabel="Stay from"></app-date></div>
+          <div class="field"><label for="hy-ct">Stay to (the morning they leave)</label><app-date inputId="hy-ct" [(ngModel)]="c.to" (ngModelChange)="changeDates()" [min]="c.stay.movedInAt && d.today > c.from ? d.today : c.from" [max]="lastMorning" ariaLabel="Stay to (the morning they leave)"></app-date></div>
+        </div>
+        <div class="field" *ngIf="c.scope === 'from'"><label for="hy-cn">From the night of</label><app-date inputId="hy-cn" [(ngModel)]="c.from" (ngModelChange)="changeDates()" [min]="changeFromMin" [max]="changeLastNight" ariaLabel="From the night of"></app-date></div>
+        <div class="hy-two" *ngIf="c.scope === 'some'">
+          <div class="field"><label for="hy-cs">First night away</label><app-date inputId="hy-cs" [(ngModel)]="c.from" (ngModelChange)="changeDates()" [min]="c.firstChange" [max]="changeLastNight" ariaLabel="First night away"></app-date></div>
+          <div class="field"><label for="hy-ce">Until the morning of</label><app-date inputId="hy-ce" [(ngModel)]="c.to" (ngModelChange)="changeDates()" [min]="c.from" [max]="c.stay.to" ariaLabel="Until the morning of"></app-date></div>
+        </div>
+
+        <div class="field">
+          <label>Unit</label>
+          <app-select [(ngModel)]="c.unit" (ngModelChange)="rebuildChange()" placeholder="Pick a unit" aria-label="Unit">
+            <app-option *ngFor="let u of changeUnits; trackBy: trackId" [value]="u._id">{{ u.label }}</app-option>
+          </app-select>
+          <p class="hx-muted hy-chg-note">{{ changeUnits.length ? 'Only units with a free bed on all those nights.' : 'No unit has a free bed on all those nights. Change the dates.' }}</p>
+        </div>
+
+        <div *ngIf="changeResult.length">
+          <p class="section-lbl">Result</p>
+          <div class="hy-chg-res" *ngFor="let p of changeResult; trackBy: trackPiece" [class.new]="p.changed" [class.lost]="p.lost">
+            <mat-icon class="ms-fill">{{ p.lost ? 'warning' : 'bed' }}</mat-icon>
+            <span class="grow"><b>{{ p.unit }}</b><small>{{ day(p.from) }} → {{ day(p.to) }} morning · {{ p.nights }} night{{ p.nights === 1 ? '' : 's' }}</small></span>
+            <span class="hy-tag" [class.in]="p.changed" [class.none]="p.lost">{{ p.lost ? 'No bed' : p.changed ? 'Changed' : 'Stays' }}</span>
+          </div>
+          <p class="hy-chg-warn" *ngIf="changeLost as n">{{ n }} night{{ n === 1 ? '' : 's' }} will have no bed.</p>
+        </div>
+        <div class="hy-acts">
+          <button type="button" class="pill-btn hx-primary" [disabled]="busy || !changeResult.length" (click)="saveChange()"><mat-icon>save</mat-icon>Save change</button>
+          <button type="button" class="pill-btn" (click)="closeChange()">Back</button>
         </div>
       </div>
     </app-slide-panel>

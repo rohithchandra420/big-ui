@@ -354,7 +354,7 @@ export class UserFormComponent implements OnInit, OnChanges, OnDestroy {
       },
       error: error => {
         this.saving = false;
-        this.notificationService.openErrorSnackBar('Failed to update: ' + (error?.error?.message || error?.error || 'unknown error'));
+        this.notificationService.openErrorSnackBar('Failed to update: ' + (error?.error?.message || error?.error?.msg || error?.error || 'unknown error'));
       }
     });
   }
