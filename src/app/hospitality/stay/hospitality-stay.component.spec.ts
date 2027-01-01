@@ -567,6 +567,45 @@ describe('HospitalityStayComponent', () => {
       expect(component.changeUnits.every(u => u._id === 'u-A-02')).toBeTrue();
     }));
 
+    it('a shorter stay says which nights lose their bed; a longer one or some nights elsewhere does not', fakeAsync(() => {
+      start();
+      component.openChange(nilaStay());
+      component.change!.to = '2026-10-22';
+      component.changeDates();
+      fixture.detectChanges();
+      expect(component.changeResult.map(p => [p.from, p.to, !!p.lost])).toEqual([['2026-10-21', '2026-10-22', false], ['2026-10-22', '2026-10-23', true]]);
+      expect(fixture.nativeElement.querySelector('.hy-chg-warn').textContent).toContain('1 night will have no bed');
+      component.change!.from = '2026-10-22';
+      component.change!.to = '2026-10-23';
+      component.changeDates();
+      expect(component.changeResult.map(p => !!p.lost)).toEqual([true, false]);
+      component.setScope('from');
+      component.change!.unit = 'u-V-1';
+      component.rebuildChange();
+      expect(component.changeLost).toBe(0);
+    }));
+
+    it('Moved out with nights left asks to free the bed; No still marks them out; the last night never asks', fakeAsync(() => {
+      service.moveStay.and.returnValue(Promise.resolve({} as any));
+      start();
+      const s = { ...nilaStay(), from: '2026-10-20', movedInAt: '2026-10-20T10:00:00Z' };
+      expect(component.freeFrom(s)).toBe('2026-10-21');                                  // today
+      expect(component.freeFrom({ ...s, from: '2026-10-21' })).toBe('2026-10-22');       // keeps the first night
+      confirm.confirm.and.returnValue(of(true));
+      component.moveOut(s);
+      flushMicrotasks();
+      expect(service.moveStay.calls.mostRecent().args).toEqual(['s1', 'move-out', false, true]);
+      confirm.confirm.and.returnValue(of(false));
+      component.moveOut(s);
+      flushMicrotasks();
+      expect(service.moveStay.calls.mostRecent().args).toEqual(['s1', 'move-out', false]);
+      confirm.confirm.calls.reset();
+      component.moveOut({ ...s, to: '2026-10-21' });
+      flushMicrotasks();
+      expect(confirm.confirm).not.toHaveBeenCalled();
+      expect(service.moveStay).toHaveBeenCalledTimes(3);
+    }));
+
     it('no Change once moved out, over, or read-only', fakeAsync(() => {
       start();
       const s = nilaStay();
